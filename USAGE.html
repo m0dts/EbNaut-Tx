@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EbNaut optical beacon: user guide</title>
+<style>
+  :root {
+    --ink: #1d2433; --muted: #5b6475; --line: #d9dee8; --bg: #ffffff;
+    --panel: #f5f7fb; --accent: #1f6feb; --accent2: #0f9d7a; --warn: #b35900;
+    --code: #f0f2f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { background: #12233f; color: #fff; padding: 36px 24px 28px; }
+  header .wrap { max-width: 980px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 30px; font-weight: 600; }
+  header p { margin: 0; color: #c4d0e6; }
+  nav { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line);
+        z-index: 2; }
+  nav .wrap { max-width: 980px; margin: 0 auto; padding: 8px 24px; display: flex;
+              flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  main { max-width: 980px; margin: 0 auto; padding: 8px 24px 60px; }
+  h2 { font-size: 22px; margin: 44px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h2 .n { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16.5px; margin: 24px 0 6px; }
+  p, li { max-width: 78ch; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13.5px;
+         background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto;
+        font-size: 13.5px; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px;
+           border-bottom: 1px solid var(--line); }
+  th { background: var(--panel); font-weight: 600; }
+  td.def { font-weight: 600; white-space: nowrap; }
+  figure { margin: 16px 0 22px; background: var(--panel); border: 1px solid var(--line);
+           border-radius: 10px; padding: 14px; }
+  figure svg, figure img { display: block; width: 100%; height: auto; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .note { border-left: 4px solid var(--warn); background: #fff6ec; padding: 10px 14px;
+          border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .tip { border-left: 4px solid var(--accent2); background: #ecfaf5; padding: 10px 14px;
+         border-radius: 0 8px 8px 0; margin: 14px 0; }
+  ol.steps { padding-left: 22px; }
+  ol.steps li { margin: 6px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line);
+           padding-top: 14px; margin-top: 40px; }
+  /* SVG text */
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  svg .mono { font-family: Consolas, monospace; }
+  @media print { nav { display: none; } header { background: #fff; color: #000; }
+                 header p { color: #333; } h2 { break-before: auto; } figure { break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <h1>EbNaut optical beacon: user guide</h1>
+  <p>EbNaut Bits 2.5 (Windows) &nbsp;·&nbsp; EbNautTx 3.1 (Arduino Nano / Uno) &nbsp;·&nbsp; u-blox GPS</p>
+</div></header>
+
+<nav><div class="wrap">
+  <a href="#overview">Overview</a><a href="#zip">Contents</a><a href="#hardware">Hardware</a>
+  <a href="#setup">Setup</a><a href="#startup">Start-up</a><a href="#settings">Settings</a>
+  <a href="#app">The app</a><a href="#receiver">Receiver</a><a href="#fixloss">Fix loss</a>
+  <a href="#trouble">Troubleshooting</a><a href="#serial">Serial commands</a><a href="#cli">Command line</a>
+</div></nav>
+
+<main>
+
+<!-- ================================================================== -->
+<h2 id="overview"><span class="n">1</span>How it works</h2>
+<p>The beacon sends an EbNaut message as BPSK on a light carrier:</p>
+<ul>
+  <li>A u-blox GPS generates the carrier on its <b>TIMEPULSE</b> pin, locked to GPS.</li>
+  <li>An Arduino flips the carrier's phase through an <b>XOR</b> gate at each UTC second, following the encoded message.</li>
+  <li><b>EbNaut Bits</b> on the PC encodes the message and loads it, with the settings, into the Arduino over USB.</li>
+  <li><b>OpticalBeaconRx</b> (or <code>ebnaut -d</code>) decodes it at the far end.</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 940 300" role="img" aria-label="System block diagram">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d2433"/></marker>
+    <marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+    <marker id="ars" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#1d2433"/></marker>
+    <marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0f9d7a"/></marker>
+  </defs>
+  <!-- PC -->
+  <rect x="20" y="30" width="170" height="80" rx="10" fill="#fff" stroke="#1f6feb" stroke-width="2"/>
+  <text x="105" y="62" text-anchor="middle" font-size="15" font-weight="600">PC</text>
+  <text x="105" y="84" text-anchor="middle" font-size="13" fill="#5b6475">EbNaut Bits</text>
+  <!-- GPS -->
+  <rect x="20" y="180" width="170" height="90" rx="10" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+  <text x="105" y="212" text-anchor="middle" font-size="15" font-weight="600">u-blox GPS</text>
+  <text x="105" y="234" text-anchor="middle" font-size="13" fill="#5b6475">NMEA (RMC) · TIMEPULSE</text>
+  <text x="105" y="252" text-anchor="middle" font-size="13" fill="#5b6475">1 PPS, then carrier</text>
+  <!-- Arduino -->
+  <rect x="300" y="30" width="200" height="140" rx="10" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+  <text x="400" y="62" text-anchor="middle" font-size="15" font-weight="600">Arduino Nano</text>
+  <text x="400" y="84" text-anchor="middle" font-size="13" fill="#5b6475">EbNautTx</text>
+  <text x="400" y="110" text-anchor="middle" font-size="12.5" fill="#5b6475">message + settings in EEPROM</text>
+  <text x="400" y="130" text-anchor="middle" font-size="12.5" fill="#5b6475">counts carrier edges on D5</text>
+  <text x="400" y="150" text-anchor="middle" font-size="12.5" fill="#5b6475">flips D3 at UTC seconds</text>
+  <!-- XOR -->
+  <path d="M590,190 q22,35 0,70 q55,0 80,-35 q-25,-35 -80,-35 z" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+  <path d="M582,190 q22,35 0,70" fill="none" stroke="#1d2433" stroke-width="2"/>
+  <text x="630" y="230" text-anchor="middle" font-size="13" font-weight="600">XOR</text>
+  <!-- LED -->
+  <rect x="740" y="195" width="80" height="60" rx="10" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+  <text x="780" y="222" text-anchor="middle" font-size="14" font-weight="600">LED</text>
+  <text x="780" y="240" text-anchor="middle" font-size="12" fill="#5b6475">driver</text>
+  <!-- light -->
+  <path d="M828,215 l20,-8 M828,225 l24,0 M828,235 l20,8" stroke="#e3a008" stroke-width="3" stroke-linecap="round"/>
+  <text x="890" y="230" text-anchor="middle" font-size="13" fill="#5b6475">light</text>
+  <text x="890" y="246" text-anchor="middle" font-size="13" fill="#5b6475">→ RX</text>
+  <!-- arrows -->
+  <line x1="190" y1="70" x2="296" y2="70" stroke="#1f6feb" stroke-width="2" marker-end="url(#arb)"/>
+  <text x="243" y="62" text-anchor="middle" font-size="12" fill="#1f6feb">USB 9600</text>
+  <line x1="192" y1="200" x2="296" y2="146" stroke="#1d2433" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ars)"/>
+  <text x="258" y="212" font-size="12">serial</text>
+  <text x="258" y="227" font-size="12">D8 / D9</text>
+  <!-- timepulse -->
+  <line x1="190" y1="245" x2="584" y2="245" stroke="#0f9d7a" stroke-width="2.5" marker-end="url(#arg)"/>
+  <line x1="330" y1="245" x2="330" y2="176" stroke="#0f9d7a" stroke-width="2.5" marker-end="url(#arg)"/>
+  <circle cx="330" cy="245" r="4" fill="#0f9d7a"/>
+  <text x="340" y="196" font-size="12.5" fill="#0f9d7a" font-weight="600">D5</text>
+  <text x="450" y="265" text-anchor="middle" font-size="12.5" fill="#0f9d7a" font-weight="600">TIMEPULSE (carrier) → XOR A and D5</text>
+  <!-- D3 -->
+  <polyline points="500,120 545,120 545,205 584,205" fill="none" stroke="#1f6feb" stroke-width="2.5" marker-end="url(#arb)"/>
+  <text x="550" y="112" font-size="12.5" fill="#1f6feb" font-weight="600">D3 = MOD → XOR B</text>
+  <line x1="672" y1="225" x2="736" y2="225" stroke="#1d2433" stroke-width="2.5" marker-end="url(#ar)"/>
+  <!-- enable -->
+  <polyline points="500,50 760,50 760,190" fill="none" stroke="#5b6475" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+  <text x="630" y="42" text-anchor="middle" font-size="12" fill="#5b6475">D2 = transmit enable (optional)</text>
+</svg>
+<figcaption>Signal flow. Green: the GPS carrier, which also clocks the Arduino's timer. Blue: data from the PC and the modulation bit.</figcaption>
+</figure>
+
+<!-- ================================================================== -->
+<h2 id="zip"><span class="n">2</span>What's in the zip</h2>
+<table>
+  <tr><th>Path</th><th>What it is</th></tr>
+  <tr><td><code>EbNautBits/EbNautBits.exe</code></td><td>Windows app: encoder and Arduino control panel. No install needed.</td></tr>
+  <tr><td><code>EbNautBits/ebnaut-bits.exe</code></td><td>Command-line encoder, for scripts.</td></tr>
+  <tr><td><code>EbNautBits/src/</code></td><td>Source code for both programs.</td></tr>
+  <tr><td><code>EbNautTx/EbNautTx.ino</code></td><td>Arduino sketch.</td></tr>
+  <tr><td><code>Hardware/</code></td><td>KiCad schematic (<code>IRBeacon_Mod.kicad_sch</code>) and a PNG of it.</td></tr>
+  <tr><td><code>README.txt</code></td><td>Short summary.</td></tr>
+  <tr><td><code>USAGE.html</code></td><td>This guide.</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="hardware"><span class="n">3</span>Hardware</h2>
+
+<figure>
+<svg viewBox="0 0 940 420" role="img" aria-label="Wiring diagram">
+  <!-- GPS -->
+  <rect x="30" y="40" width="200" height="200" rx="8" fill="#eef4ff" stroke="#1d2433" stroke-width="2"/>
+  <text x="130" y="30" text-anchor="middle" font-size="14" font-weight="600">GPS (GY-NEO6MV2 etc.)</text>
+  <g font-size="13" class="mono">
+    <text x="220" y="80" text-anchor="end">VCC</text>
+    <text x="220" y="115" text-anchor="end">TX</text>
+    <text x="220" y="150" text-anchor="end">RX</text>
+    <text x="220" y="185" text-anchor="end">GND</text>
+    <text x="220" y="220" text-anchor="end" fill="#0f9d7a" font-weight="600">TIMEPULSE</text>
+  </g>
+  <text x="50" y="140" font-size="11.5" fill="#b35900">cover the</text>
+  <text x="50" y="155" font-size="11.5" fill="#b35900">board's own</text>
+  <text x="50" y="170" font-size="11.5" fill="#b35900">PPS LED!</text>
+  <!-- Nano -->
+  <rect x="600" y="40" width="200" height="260" rx="8" fill="#eef4ff" stroke="#1d2433" stroke-width="2"/>
+  <text x="700" y="30" text-anchor="middle" font-size="14" font-weight="600">Arduino Nano</text>
+  <g font-size="13" class="mono">
+    <text x="612" y="80">+5V</text>
+    <text x="612" y="115">D8  ← GPS TX</text>
+    <text x="612" y="150">D9  → GPS RX</text>
+    <text x="612" y="185">GND</text>
+    <text x="612" y="220" fill="#0f9d7a" font-weight="600">D5  (T1)</text>
+    <text x="612" y="255" fill="#1f6feb" font-weight="600">D3  (MOD)</text>
+    <text x="612" y="290" fill="#5b6475">D2  (enable)</text>
+  </g>
+  <!-- wires -->
+  <line x1="230" y1="76" x2="600" y2="76" stroke="#c0392b" stroke-width="2"/>
+  <line x1="230" y1="111" x2="600" y2="111" stroke="#1d2433" stroke-width="2"/>
+  <line x1="230" y1="146" x2="600" y2="146" stroke="#1d2433" stroke-width="2"/>
+  <text x="415" y="141" text-anchor="middle" font-size="11.5" fill="#5b6475">divider if GPS RX is 3.3 V only</text>
+  <line x1="230" y1="181" x2="600" y2="181" stroke="#555" stroke-width="2"/>
+  <polyline points="230,216 600,216" fill="none" stroke="#0f9d7a" stroke-width="3"/>
+  <circle cx="330" cy="216" r="5" fill="#0f9d7a"/>
+  <polyline points="330,216 330,368 453,368" fill="none" stroke="#0f9d7a" stroke-width="3"/>
+  <!-- XOR -->
+  <path d="M455,330 q16,25 0,50 q45,0 65,-25 q-20,-25 -65,-25 z" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+  <path d="M448,330 q16,25 0,50" fill="none" stroke="#1d2433" stroke-width="2"/>
+  <text x="487" y="360" text-anchor="middle" font-size="11" font-weight="600">XOR</text>
+  <text x="487" y="400" text-anchor="middle" font-size="11.5" fill="#5b6475">74HCT86 recommended</text>
+  <text x="440" y="383" text-anchor="end" font-size="11" fill="#0f9d7a">A</text>
+  <polyline points="600,251 570,251 570,318 420,318 420,345 448,345" fill="none" stroke="#1f6feb" stroke-width="3"/>
+  <text x="440" y="340" text-anchor="end" font-size="11" fill="#1f6feb">B</text>
+  <line x1="520" y1="355" x2="610" y2="355" stroke="#1d2433" stroke-width="2.5"/>
+  <text x="616" y="359" font-size="12.5" font-weight="600">→ LED driver</text>
+  <line x1="800" y1="286" x2="860" y2="286" stroke="#5b6475" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="866" y="290" font-size="12" fill="#5b6475">optional</text>
+  <text x="415" y="210" text-anchor="middle" font-size="12" fill="#0f9d7a" font-weight="600">TIMEPULSE must reach D5</text>
+</svg>
+<figcaption>Connections. The full circuit, with the AMS1117 regulator and the BC817 LED driver, is in <a href="Hardware/IRBeacon_Mod.png">Hardware/IRBeacon_Mod.png</a>.</figcaption>
+</figure>
+
+<table>
+  <tr><th>From</th><th>To</th><th>Notes</th></tr>
+  <tr><td>GPS TX</td><td>D8</td><td>GPS serial into the Arduino, 9600 baud</td></tr>
+  <tr><td>GPS RX</td><td>D9</td><td>Use a divider if the GPS runs at 3.3 V</td></tr>
+  <tr><td>GPS TIMEPULSE</td><td>D5 <b>and</b> XOR input A</td><td>D5 is required: it's the only pin that can count edges in hardware (T1)</td></tr>
+  <tr><td>D3</td><td>XOR input B</td><td>Modulation: 0 = carrier as is, 1 = inverted carrier. High when not transmitting, so with no carrier the LED is off</td></tr>
+  <tr><td>D2</td><td>Transmit enable output</td><td>High while a message is being sent</td></tr>
+  <tr><td>XOR output</td><td>LED driver</td><td></td></tr>
+</table>
+
+<div class="note"><b>Cover or remove the GPS board's own TIMEPULSE LED.</b> It flashes at the carrier frequency without modulation, and a nearby receiver picks it up. Leakage like this produces strong <code>*****</code> decodes.</div>
+<ul>
+  <li><b>XOR logic level:</b> TIMEPULSE is 3.3 V. A 74HC86 at 5 V is marginal with it, so prefer a 74HCT86, or a 3.3 V XOR such as the 74LVC1G86.</li>
+  <li><b>Unused XOR inputs:</b> tie the spare inputs of the 74HC86 (pins 4, 5, 9, 10, 12, 13) to GND.</li>
+</ul>
+
+<h3>How the phase flip looks</h3>
+<figure>
+<svg viewBox="0 0 940 250" role="img" aria-label="Timing diagram of a phase flip">
+  <g font-size="13">
+    <text x="20" y="58">TIMEPULSE</text>
+    <text x="20" y="128">D3 (MOD)</text>
+    <text x="20" y="198">XOR output</text>
+  </g>
+  <!-- carrier: period 40px, from x=130 to 910 -->
+  <path id="car" fill="none" stroke="#0f9d7a" stroke-width="2.5"
+    d="M130,70 H130 V40 H150 V70 H170 V40 H190 V70 H210 V40 H230 V70 H250 V40 H270 V70 H290 V40 H310 V70 H330 V40 H350 V70 H370 V40 H390 V70 H410 V40 H430 V70 H450 V40 H470 V70 H490 V40 H510 V70 H530 V40 H550 V70 H570 V40 H590 V70 H610 V40 H630 V70 H650 V40 H670 V70 H690 V40 H710 V70 H730 V40 H750 V70 H770 V40 H790 V70 H810 V40 H830 V70 H850 V40 H870 V70 H890 V40 H910"/>
+  <!-- MOD: low until 490, high after -->
+  <path fill="none" stroke="#1f6feb" stroke-width="2.5" d="M130,140 H490 V110 H910"/>
+  <!-- XOR output: same as carrier before 490, inverted after -->
+  <path fill="none" stroke="#1d2433" stroke-width="2.5"
+    d="M130,210 V180 H150 V210 H170 V180 H190 V210 H210 V180 H230 V210 H250 V180 H270 V210 H290 V180 H310 V210 H330 V180 H350 V210 H370 V180 H390 V210 H410 V180 H430 V210 H450 V180 H470 V210 H490 V210 H510 V180 H530 V210 H550 V180 H570 V210 H590 V180 H610 V210 H630 V180 H650 V210 H670 V180 H690 V210 H710 V180 H730 V210 H750 V180 H770 V210 H790 V180 H810 V210 H830 V180 H850 V210 H870 V180 H890 V210 H910"/>
+  <line x1="490" y1="22" x2="490" y2="232" stroke="#b35900" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <text x="496" y="20" font-size="12.5" fill="#b35900">UTC second: symbol boundary, on a carrier rising edge</text>
+  <text x="300" y="242" text-anchor="middle" font-size="12.5" fill="#5b6475">bit 0: output = carrier</text>
+  <text x="700" y="242" text-anchor="middle" font-size="12.5" fill="#5b6475">bit 1: output = inverted carrier (180°)</text>
+</svg>
+<figcaption>D3 changes only on a carrier edge at the UTC second, so the light switches phase cleanly with no glitch. Each symbol lasts one symbol period (default 2 s).</figcaption>
+</figure>
+
+<!-- ================================================================== -->
+<h2 id="setup"><span class="n">4</span>First-time setup</h2>
+<ol class="steps">
+  <li>Open <code>EbNautTx.ino</code> in the Arduino IDE, choose <b>Arduino Nano</b> (or Uno), and upload.</li>
+  <li>Optionally, check it in the Serial Monitor at <b>9600</b> baud with "Newline" selected. You should see the start-up log, then <code>waiting for GPS fix and PPS on D5</code>. Close the Serial Monitor afterwards, because only one program can use the COM port at a time.</li>
+  <li>Unzip and run <code>EbNautBits.exe</code>. If SmartScreen warns you, click <b>More info</b>, then <b>Run anyway</b>.</li>
+  <li>Choose the Arduino's COM port and click <b>Connect</b>. The app reads the Arduino's settings straight away.</li>
+  <li>Type the message, set the options (<a href="#settings">section 6</a>), and click <b>Send to Arduino</b>.</li>
+</ol>
+<div class="tip">On a fresh Arduino no message is stored, so it locks to GPS but doesn't transmit until you send one.</div>
+
+<!-- ================================================================== -->
+<h2 id="startup"><span class="n">5</span>Start-up sequence</h2>
+<figure>
+<svg viewBox="0 0 940 190" role="img" aria-label="Start-up state flow">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d2433"/></marker>
+  </defs>
+  <g font-size="12.5" text-anchor="middle">
+    <rect x="10" y="40" width="160" height="70" rx="10" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+    <text x="90" y="68" font-weight="600">Configure GPS</text>
+    <text x="90" y="88" fill="#5b6475">TIMEPULSE = 1 PPS</text>
+    <text x="90" y="103" fill="#5b6475">(off until fix)</text>
+
+    <rect x="200" y="40" width="170" height="70" rx="10" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+    <text x="285" y="68" font-weight="600">Wait for fix + PPS</text>
+    <text x="285" y="88" fill="#5b6475">RMC status A,</text>
+    <text x="285" y="103" fill="#5b6475">pulses on D5</text>
+
+    <rect x="400" y="40" width="160" height="70" rx="10" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+    <text x="480" y="68" font-weight="600">Time the PPS</text>
+    <text x="480" y="88" fill="#5b6475">find the UTC second</text>
+    <text x="480" y="103" fill="#5b6475">to ~1 ms</text>
+
+    <rect x="590" y="40" width="160" height="70" rx="10" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+    <text x="670" y="68" font-weight="600">Start carrier</text>
+    <text x="670" y="88" fill="#5b6475">TIMEPULSE = carrier</text>
+    <text x="670" y="103" fill="#5b6475">Timer1 counts it</text>
+
+    <rect x="780" y="40" width="150" height="70" rx="10" fill="#ecfaf5" stroke="#0f9d7a" stroke-width="2"/>
+    <text x="855" y="68" font-weight="600">Locked</text>
+    <text x="855" y="88" fill="#5b6475">idle / transmitting</text>
+    <text x="855" y="103" fill="#5b6475">on schedule</text>
+  </g>
+  <g stroke="#1d2433" stroke-width="2" marker-end="url(#a2)">
+    <line x1="170" y1="75" x2="196" y2="75"/><line x1="370" y1="75" x2="396" y2="75"/>
+    <line x1="560" y1="75" x2="586" y2="75"/><line x1="750" y1="75" x2="776" y2="75"/>
+  </g>
+  <path d="M855,110 V150 H285 V114" fill="none" stroke="#b35900" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a2)"/>
+  <text x="570" y="170" text-anchor="middle" font-size="12.5" fill="#b35900">fix lost (carrier stops), carrier frequency changed, or Resync → re-lock</text>
+</svg>
+<figcaption>Lock usually takes about 10 seconds once the GPS has a fix.</figcaption>
+</figure>
+
+<p>These lines appear in the app's <b>Arduino log</b> box, or in the Serial Monitor:</p>
+<table>
+  <tr><th>Log line</th><th>Meaning</th></tr>
+  <tr><td><code>EbNautTx 3 started, N bits stored</code></td><td>Sketch running. N is 0 if no message is stored yet.</td></tr>
+  <tr><td><code>setting TIMEPULSE to 1 PPS</code></td><td>GPS set to 1 PPS. TIMEPULSE gives <b>no output until the GPS has a fix</b>.</td></tr>
+  <tr><td><code>waiting for GPS fix and PPS on D5</code></td><td>Waiting for a fix (RMC status A) and PPS pulses on D5.</td></tr>
+  <tr><td><code>PPS timed, Arduino us per GPS second 998680</code></td><td>PPS timed. The number is the Arduino's clock rate; anything near 1,000,000 is fine.</td></tr>
+  <tr><td><code>setting TIMEPULSE to 2010 Hz</code></td><td>GPS switched to the carrier.</td></tr>
+  <tr><td><code>locked to GPS carrier</code></td><td>Ready. Seconds are now counted from carrier edges on D5.</td></tr>
+</table>
+<p>After that, a status line appears every second, shown at the top of the Arduino box in the app:</p>
+<pre><code>12:39:14 UTC   Idle   GPS ok   next start 13:00:00 UTC
+12:39:14 UTC   TRANSMITTING   symbol 278 of 512   GPS ok</code></pre>
+
+<!-- ================================================================== -->
+<h2 id="settings"><span class="n">6</span>Settings and defaults</h2>
+<p>These settings are stored in the Arduino's EEPROM, so they survive power cycles. They're set with <b>Send to Arduino</b>.</p>
+<table>
+  <tr><th>Setting</th><th>App field</th><th>Default</th><th>Range</th><th>Notes</th></tr>
+  <tr><td>Message</td><td>Message</td><td class="def">(none)</td><td>A–Z 0–9 space <code>* + , - . / : ; ! = &amp; ? @ _</code></td><td>Lower case is sent as upper case. Up to 127 characters of text are stored.</td></tr>
+  <tr><td>Code</td><td>Code</td><td class="def">8K19A</td><td>All ebnaut.c v1.1 codes, 1K0 to 16K25A</td><td>Must match the receiver.</td></tr>
+  <tr><td>CRC</td><td>CRC</td><td class="def">16</td><td>0–31</td><td>Must match the receiver.</td></tr>
+  <tr><td>Symbol period</td><td>Symbol period (s)</td><td class="def">2 s</td><td>1–3600, whole seconds</td><td>Must match the receiver.</td></tr>
+  <tr><td>Carrier</td><td>Carrier (Hz)</td><td class="def">2000 Hz</td><td>2–65536 (a NEO-6 can only do up to 1000)</td><td>Changing it makes the Arduino re-lock.</td></tr>
+  <tr><td>Start interval</td><td>Start every (min)</td><td class="def">30 min</td><td>Must divide 1440: 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 60…</td><td>Starts at second 0 of each UTC minute divisible by this.</td></tr>
+  <tr><td>Invert data</td><td>Invert data</td><td class="def">off</td><td>on / off</td><td>Swaps the meaning of 0 and 1 on D3.</td></tr>
+  <tr><td>Transmit enabled</td><td>Transmit enabled</td><td class="def">on</td><td>on / off</td><td>When off, the Arduino stays locked but doesn't send.</td></tr>
+</table>
+
+<h3>Fixed settings</h3>
+<table>
+  <tr><th>Setting</th><th>Value</th></tr>
+  <tr><td>USB serial speed</td><td>9600 baud</td></tr>
+  <tr><td>GPS serial speed</td><td>9600 baud (u-blox default)</td></tr>
+  <tr><td>GPS output</td><td>NMEA, unchanged. The Arduino reads RMC for time and fix.</td></tr>
+  <tr><td>Encoded bits capacity</td><td>6912 bits, e.g. 138 characters with 8K19A / CRC 16, or 65 with 16K25A</td></tr>
+  <tr><td>Phase change timing</td><td>On a carrier rising edge, within about 1 ms of the UTC second</td></tr>
+</table>
+
+<div class="grid2">
+<div>
+<h3>Message length and duration</h3>
+<p>Number of symbols = (characters × 6 + CRC + K − 1) × (1 / rate).</p>
+<p>For example, <b>M0DTS</b> with 8K19A and CRC 16 is (30 + 16 + 18) × 8 = <b>512 symbols</b>, which takes <b>17 min 04 s</b> at 2 s per symbol. The app shows both figures as you type, and tells you whether the message fits in the Arduino.</p>
+</div>
+<div>
+<h3>Choosing the start interval</h3>
+<p>Make the interval longer than the transmission, otherwise the next start is skipped while a message is still running. If it is too short, or doesn't divide 1440, the app turns the Start every box red and suggests the shortest interval that fits. When you click Send to Arduino it asks whether to use that suggestion.</p>
+<svg viewBox="0 0 420 90" role="img" aria-label="Start interval example">
+  <line x1="10" y1="60" x2="410" y2="60" stroke="#5b6475" stroke-width="1.5"/>
+  <g font-size="11.5" fill="#5b6475" text-anchor="middle">
+    <line x1="20" y1="54" x2="20" y2="66" stroke="#5b6475"/><text x="20" y="82">:00</text>
+    <line x1="210" y1="54" x2="210" y2="66" stroke="#5b6475"/><text x="210" y="82">:30</text>
+    <line x1="400" y1="54" x2="400" y2="66" stroke="#5b6475"/><text x="400" y="82">:00</text>
+  </g>
+  <rect x="20" y="28" width="108" height="22" rx="4" fill="#1f6feb"/>
+  <text x="74" y="43" text-anchor="middle" font-size="11.5" fill="#fff">17 min TX</text>
+  <rect x="210" y="28" width="108" height="22" rx="4" fill="#1f6feb"/>
+  <text x="264" y="43" text-anchor="middle" font-size="11.5" fill="#fff">17 min TX</text>
+  <text x="210" y="16" text-anchor="middle" font-size="11.5" fill="#0f9d7a">every 30 min: fits</text>
+</svg>
+</div>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="app"><span class="n">7</span>The app</h2>
+<h3>Encoder (top half)</h3>
+<ul>
+  <li><b>Encoded bits:</b> the transmit sequence, identical to <code>ebnaut -e -t</code>.</li>
+  <li><b>Copy bits</b> and <b>Save as .txt:</b> for use elsewhere. The saved file has no newline at the end, matching ebnaut.</li>
+</ul>
+<h3>Arduino box</h3>
+<table>
+  <tr><th>Button</th><th>What it does</th></tr>
+  <tr><td>Connect / Disconnect</td><td>Opens the COM port. Connecting does <b>not</b> reset the Arduino.</td></tr>
+  <tr><td>Read from Arduino</td><td>Loads the Arduino's settings and message into the app, and reports whether its stored bits match the message.</td></tr>
+  <tr><td>Send to Arduino</td><td>Stores the settings, message and bits, checks them with a CRC, then reads them back. Refused while a message is being transmitted.</td></tr>
+  <tr><td>Stop TX</td><td>Aborts the transmission in progress <b>and</b> turns Transmit enabled off.</td></tr>
+  <tr><td>Resync</td><td>Re-locks to the GPS. The carrier stops for a few seconds.</td></tr>
+  <tr><td>GPS passthrough</td><td>Turns the Arduino into a plain GPS for OpticalBeaconRx (see below) and releases the COM port.</td></tr>
+</table>
+<h3>GPS passthrough (using the box as the receiver's GPS)</h3>
+<p>In passthrough mode the Arduino doesn't transmit. D2 stays low, D3 stays at its idle level, and TIMEPULSE is set to 1 PPS (100 ms pulses at the UTC second, only with a fix). Every GPS byte is copied unchanged to the USB port at 9600, and every PC byte is copied to the GPS. There are no <code>$ST</code> or <code>$LOG</code> lines, so OpticalBeaconRx treats the COM port exactly like a stand-alone u-blox GPS, including its timepulse and identification commands.</p>
+<ul>
+  <li>Take the PPS for the soundcard from TIMEPULSE (pad J1). The LED stays off apart from a short blink on each PPS pulse.</li>
+  <li>The mode is kept after power-off. To go back to transmitting, click <b>Connect</b> in this app: it sends <code>$PEBN,EXIT</code>, then the Arduino re-locks and carries on as before. In the Serial Monitor, type <code>EXIT</code>.</li>
+  <li>Only one program can have the COM port open, so close OpticalBeaconRx's GPS port before connecting here.</li>
+  <li>The Arduino can't receive from the GPS while it is sending to it, so a GPS sentence can occasionally be lost while OpticalBeaconRx sends a command. Its checksum check drops the broken sentence.</li>
+</ul>
+<h3>Link budget tab</h3>
+<p>Works out what signal level a message needs. It takes the characters, CRC, code and symbol period from the encoder tab. You enter:</p>
+<ul>
+  <li><b>Decoder threshold Eb/N0</b> (default +2.0 dB). This is the one figure the sums can't give you, so measure your own if you can: decode at known S/N levels and note where decodes start failing.</li>
+  <li><b>Bandwidth</b> to show the required S/N in (default 2500 Hz, as WSJT-X reports).</li>
+  <li>Optionally, a <b>measured carrier S/N</b> and the bandwidth it was measured in. For example, OpticalBeaconRx's "7.2 dB in 1 Hz" or "25.0 dB in 16.7 mHz" (enter 0.0167).</li>
+</ul>
+<p>The tab has two columns. <b>Required S/N</b> (left) shows Nb, Ns, the message length, the processing gain 10·log10(T / Nb), and the carrier S/N needed in 1 Hz and in your bandwidth. <b>From a measured S/N</b> (right) takes your measured S/N and its bandwidth, and shows S/N0, the expected Eb/N0 and your margin over the threshold.</p>
+<pre><code>Eb/N0 = S/N0 + 10·log10(T / Nb)        S/N0 = S/N in B Hz + 10·log10(B)</code></pre>
+<p>Example: M0DTS, 8K19A, CRC 16, 2 s symbols gives Nb 46, 512 symbols, 1024 s, and +13.5 dB of gain. At a +2 dB threshold you need −11.5 dB in 1 Hz, which is −45.5 dB in 2500 Hz.</p>
+<h3>GPS panel</h3>
+<p>Updated once a second from the Arduino, using the GPS's GGA sentence:</p>
+<pre><code>GPS fix   -   8 satellites   -   HDOP 1.01
+53.585391 N,  2.285391 W   -   locator IO83uo   -   altitude 95.3 m</code></pre>
+<p>The first line shows the fix type, the number of satellites in use and HDOP. "No fix" means TIMEPULSE is off and the Arduino is waiting. The second line shows the position in decimal degrees, the 6-character Maidenhead locator and the altitude.</p>
+<h3>Arduino log</h3>
+<p>The Arduino's log messages (lock steps, warnings), with the time they arrived. <b>Clear</b> empties it.</p>
+
+<!-- ================================================================== -->
+<h2 id="receiver"><span class="n">8</span>Receiver settings</h2>
+<p>Set the decoder to match the transmitter:</p>
+<table>
+  <tr><th>Receiver field</th><th>Value</th></tr>
+  <tr><td>Carrier</td><td>Same as the Carrier setting (e.g. 2010 Hz)</td></tr>
+  <tr><td>Symbol period</td><td>Same as the Symbol period setting</td></tr>
+  <tr><td>Characters</td><td>Message length</td></tr>
+  <tr><td>Code / CRC bits</td><td>Same as the transmitter</td></tr>
+  <tr><td>Start (UTC)</td><td>A start time: second 0 of a minute that's a multiple of the start interval</td></tr>
+</table>
+<div class="tip">Decodes made before the whole message has arrived ("early decode") often come out as <code>*****</code> and don't count. Judge results by the decode made after the transmission ends. For diagnosis, put the message in OpticalBeaconRx's <b>Known message</b> box: a correlation close to 1.0 at dt 0 means the transmitter is working.</div>
+
+<!-- ================================================================== -->
+<h2 id="fixloss"><span class="n">9</span>When the GPS loses its fix</h2>
+<ul>
+  <li>TIMEPULSE stops at once, because it's set to give no output without a fix.</li>
+  <li>The Arduino notices the carrier has stopped within about 2.5 s and logs <code>carrier stopped (GPS fix lost?)</code>.</li>
+  <li>It abandons any transmission in progress and holds D2 low and D3 at its idle level (LED off).</li>
+  <li>It re-locks automatically when the fix returns. Transmissions then continue at the next start time.</li>
+</ul>
+
+<!-- ================================================================== -->
+<h2 id="trouble"><span class="n">10</span>Troubleshooting</h2>
+<table>
+  <tr><th>Symptom</th><th>Likely cause and fix</th></tr>
+  <tr><td>Stuck at "waiting for GPS fix and PPS on D5"</td><td>No fix yet (check the GPS LED or antenna), or TIMEPULSE isn't wired to D5.</td></tr>
+  <tr><td><code>no carrier on D5</code></td><td>TIMEPULSE switched to the carrier but D5 isn't seeing it. Check the wiring and the carrier frequency (a NEO-6 can only do up to 1000 Hz).</td></tr>
+  <tr><td>App can't communicate</td><td>The Serial Monitor is open, the wrong COM port is selected, or you're using an old app version (versions before 2.2 used 115200 baud). Test by typing <code>GET</code> in the Serial Monitor at 9600.</td></tr>
+  <tr><td>"Arduino is transmitting…" when sending</td><td>Wait until it finishes, or press Stop TX first.</td></tr>
+  <tr><td>Decodes come out as <code>*****</code> with high Eb/N0</td><td>The receiver is seeing an unmodulated 2010 Hz signal: usually the GPS board's LED, or electrical leakage. Cover the beacon LED; if the line is still there, it's leakage.</td></tr>
+  <tr><td>Decodes fail with low correlation</td><td>Receiver settings don't match: check carrier, symbol period, characters, code, CRC and start time.</td></tr>
+  <tr><td><code>GPS time and carrier count disagree, resyncing</code></td><td>The Arduino's second count disagreed with GPS time five times in a row, so it re-locked automatically. Occasional occurrences are harmless.</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="serial"><span class="n">11</span>Serial commands</h2>
+<p>For the Serial Monitor at 9600 baud, with Newline. The app uses the same commands, adding a sequence number and a checksum.</p>
+<table>
+  <tr><th>Command</th><th>Action</th></tr>
+  <tr><td><code>VER</code></td><td>Firmware version</td></tr>
+  <tr><td><code>GET</code></td><td>All settings</td></tr>
+  <tr><td><code>SET key=value …</code></td><td>Keys: <code>carrier</code>, <code>symbol</code>, <code>every</code>, <code>invert</code>, <code>enable</code>, <code>code</code>, <code>crc</code> (e.g. <code>SET enable=0</code>)</td></tr>
+  <tr><td><code>MSG?</code> / <code>MSG text</code></td><td>Read / store the message text (for display only)</td></tr>
+  <tr><td><code>BB n</code>, <code>BW off hex</code>, <code>BE crc</code></td><td>Load encoded bits: begin, write, then finish with a CRC check. The app does this for you.</td></tr>
+  <tr><td><code>STOP</code></td><td>Abort the transmission in progress</td></tr>
+  <tr><td><code>SYNC</code></td><td>Re-lock to the GPS</td></tr>
+  <tr><td><code>PASS</code></td><td>GPS passthrough mode. Leave it with <code>EXIT</code> or <code>$PEBN,EXIT</code></td></tr>
+</table>
+<p>Every second the Arduino also prints a <code>$ST …</code> status line, plus <code>$LOG …</code> messages. The status line includes the GPS fields <code>q=</code> (fix quality, 0 = none), <code>sats=</code>, <code>hdop=</code>, <code>lat=</code>, <code>lon=</code> and <code>alt=</code>, with <code>-</code> for any value not yet known.</p>
+
+<!-- ================================================================== -->
+<h2 id="cli"><span class="n">12</span>Command-line encoder</h2>
+<pre><code>ebnaut-bits -p 8K19A -k 16 -M "M0DTS" &gt; encoded.txt
+ebnaut-bits -v -p 8K19A -M "M0DTS"     (adds block details on stderr)</code></pre>
+<p>The output is the same as <code>ebnaut -e -t -N&lt;length&gt; -p&lt;code&gt; -k&lt;crc&gt;</code>.</p>
+
+<footer>The encoder is based on ebnaut.c v1.1, © 2015 Paul Nicholson, BSD licence (see <code>src/ebcore.c</code>).</footer>
+</main>
+</body>
+</html>
