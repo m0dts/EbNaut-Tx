@@ -76,6 +76,8 @@
   receive software can use it like a stand-alone GPS.  The 1 PPS is on
   TIMEPULSE and, as D3 is low, on the XOR output too.  The mode is kept in
   EEPROM across power cycles.
+  It is also cancelled if that line arrives while the Arduino is starting up
+  (boards that reset when the port opens).
   To leave it, send the line  $PEBN,EXIT  (EbNaut Bits does this when it
   connects) or EXIT; the Arduino then re-locks and transmits as before.
   Note: SoftwareSerial can't receive while it sends, so a GPS sentence
@@ -93,7 +95,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 
-#define FW_VERSION "3.2"
+#define FW_VERSION "3.3"
 
 // ------------------------------ Pins --------------------------------------
 
@@ -629,7 +631,20 @@ static void cmdSet( char *args)
 static void handleLine( char *p)
 {
    if( *p == '$') p++;
-   if( !strncmp_P( p, PSTR( "PEBN,"), 5)) return;   // passthrough exit: not in it
+   // Passthrough exit while not (yet) in passthrough: e.g. the PC opened the port,
+   // the board reset, and the line arrived during start-up.  Cancel the pending
+   // passthrough so the Arduino starts normally.  No reply (the line isn't a command).
+   if( !strncmp_P( p, PSTR( "PEBN,EXIT"), 9) || !strcasecmp_P( p, PSTR( "EXIT")))
+   {
+      if( passReq)
+      {
+         passReq = false;
+         eeprom_update_byte( (uint8_t *) EE_PASS, 0);
+         LOG( "GPS passthrough cancelled");
+      }
+      return;
+   }
+   if( !strncmp_P( p, PSTR( "PEBN,"), 5)) return;
 
    // Optional checksum: the last '*' followed by exactly two hex digits.
    char *star = strrchr( p, '*');

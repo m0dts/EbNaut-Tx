@@ -1,4 +1,4 @@
-// gui.c - EbNaut Bits 2: EbNaut encoder + EbNautTx (Arduino) control panel
+// gui.c - EbNaut Bits: EbNaut encoder + EbNautTx (Arduino) control panel
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -12,7 +12,10 @@
 #include "ebcore.h"
 #include "proto.h"
 
+#include "version.h"
+
 #define APP_TITLE "EbNaut Bits"
+#define WIN_TITLE APP_TITLE " " VER_STR " - EbNaut encoder and EbNautTx control"
 
 enum {
    ID_MSG = 100, ID_CODE, ID_CRC, ID_PERIOD, ID_CARRIER, ID_EVERY, ID_INVERT,
@@ -31,7 +34,7 @@ enum {
 
 typedef struct {
    char carrier[16], symbol[16], every[16], invert[4], enable[4];
-   char code[16], crc[8], nbits[16], bcrc[8], valid[4], cap[16];
+   char code[16], crc[8], nbits[16], bcrc[8], valid[4], cap[16], ver[16];
    char msg[160];
 } ArdSettings;
 
@@ -62,6 +65,7 @@ static int expSeq, gotOk;
 static char gotText[512];
 static int seqCounter;
 static volatile LONG jobBusy;
+static volatile LONG sawNmea;          // GPS sentences arriving: Arduino in passthrough
 
 static char *dupstr( const char *s)
 {
@@ -84,6 +88,13 @@ static void reader_line( char *line)
    if( !c)
    {
       if( line[0] && line[0] != '$') post_text( WM_APP_LOG, 0, line);
+      return;
+   }
+   // $GPRMC, $GNGGA ...: raw GPS output, so the Arduino is in passthrough
+   if( c[0] == 'G' && isupper( (unsigned char) c[1]) && isupper( (unsigned char) c[2]) &&
+       isupper( (unsigned char) c[3]) && isupper( (unsigned char) c[4]) && c[5] == ',')
+   {
+      InterlockedExchange( &sawNmea, 1);
       return;
    }
    int seq; const char *rest;
@@ -147,9 +158,9 @@ static int write_all( const void *p, DWORD n)
 }
 
 // Send a command, wait for its reply.  1 = OK, 0 = ERR, -1 = no reply.
-static int transact( const char *cmd, char *reply, size_t rlen)
+static int transact_n( const char *cmd, char *reply, size_t rlen, int attempts)
 {
-   for( int attempt = 0; attempt < 6; attempt++)
+   for( int attempt = 0; attempt < attempts; attempt++)
    {
       char frame[512];
       int seq = seqCounter = seqCounter % 60000 + 1;
@@ -167,6 +178,11 @@ static int transact( const char *cmd, char *reply, size_t rlen)
    }
    if( reply) snprintf( reply, rlen, "no reply from Arduino");
    return -1;
+}
+
+static int transact( const char *cmd, char *reply, size_t rlen)
+{
+   return transact_n( cmd, reply, rlen, 6);
 }
 
 static void close_port( void)
@@ -307,6 +323,7 @@ static int job_read( char *res, size_t rlen)
    pr_get( r, "bcrc", a->bcrc, sizeof( a->bcrc));
    pr_get( r, "valid", a->valid, sizeof( a->valid));
    pr_get( r, "cap", a->cap, sizeof( a->cap));
+   pr_get( r, "ver", a->ver, sizeof( a->ver));
    ok = transact( "MSG?", r, sizeof( r));
    if( ok == 1) snprintf( a->msg, sizeof( a->msg), "%s", r);
    PostMessageA( hMain, WM_APP_SETTINGS, 0, (LPARAM) a);
@@ -392,7 +409,20 @@ static DWORD WINAPI job_proc( LPVOID arg)
    switch( j->type)
    {
       case JOB_READ:
-         if( j->arg) send_pass_exit();          // on connect
+         if( j->arg)                            // on connect
+         {
+            // Take the Arduino out of GPS passthrough.  Boards that reset when the port
+            // opens can miss the first exit line (bootloader), so keep sending it until
+            // the Arduino answers.  The firmware ignores it when not in passthrough.
+            InterlockedExchange( &sawNmea, 0);
+            for( int i = 0; i < 6; i++)
+            {
+               send_pass_exit();
+               if( transact_n( "VER", r, sizeof( r), 1) == 1) break;
+               progress( sawNmea ? "Arduino is in GPS passthrough mode, switching back..."
+                                 : "Waiting for the Arduino (it may be restarting)...");
+            }
+         }
          ok = job_read( res, sizeof( res));
          break;
       case JOB_PASS:
@@ -836,6 +866,12 @@ static void select_combo( HWND h, const char *s)
 
 static void apply_settings( ArdSettings *a)
 {
+   if( a->ver[0])
+   {
+      char t[160];
+      snprintf( t, sizeof( t), WIN_TITLE "  -  connected to EbNautTx %s", a->ver);
+      SetWindowTextA( hMain, t);
+   }
    SetWindowTextA( hCarrier, a->carrier);
    SetWindowTextA( hPeriod, a->symbol);
    SetWindowTextA( hEvery, a->every);
@@ -893,7 +929,11 @@ static void maidenhead( double lat, double lon, char *loc)
    loc[2] = '0' + (int)( x / 2);   loc[3] = '0' + (int)( y);
    x = fmod( x, 2.0);              y = fmod( y, 1.0);
    loc[4] = 'a' + (int)( x * 12);  loc[5] = 'a' + (int)( y * 24);
-   loc[6] = 0;
+   // extended square: tenths of the subsquare (30" lon x 15" lat)
+   x = fmod( x, 2.0 / 24);         y = fmod( y, 1.0 / 24);
+   int ex = (int)( x * 120), ey = (int)( y * 240);
+   loc[6] = '0' + (ex > 9 ? 9 : ex); loc[7] = '0' + (ey > 9 ? 9 : ey);
+   loc[8] = 0;
 }
 
 static void show_gps( const char *c)
@@ -922,7 +962,7 @@ static void show_gps( const char *c)
    double lat, lon;
    if( qi && nmea_deg( la, 2, &lat) && nmea_deg( lo, 3, &lon))
    {
-      char loc[8];
+      char loc[10];
       maidenhead( lat, lon, loc);
       snprintf( t, sizeof( t), "%.6f %c,  %.6f %c   -   locator %s   -   altitude %s m",
                 fabs( lat), lat < 0 ? 'S' : 'N', fabs( lon), lon < 0 ? 'W' : 'E', loc,
@@ -1134,6 +1174,7 @@ static void set_connected( int c)
    if( !c)
    {
       SetWindowTextA( hArdStatus, "Not connected.");
+      SetWindowTextA( hMain, WIN_TITLE);
       SetWindowTextA( hGps1, "Not connected.");
       SetWindowTextA( hGps2, "");
       ardCap = 0;
@@ -1500,7 +1541,7 @@ int WINAPI WinMain( HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show)
    RegisterClassA( &wc);
 
    HWND hw = CreateWindowExA( 0, wc.lpszClassName,
-                              APP_TITLE " 2 - EbNaut encoder and EbNautTx control",
+                              WIN_TITLE,
                               WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                               S(1010), S(820), NULL, NULL, hi, NULL);
    ShowWindow( hw, show);

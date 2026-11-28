@@ -1,4 +1,4 @@
-EbNaut Bits 2.5  +  EbNautTx 3.2
+EbNaut Bits 2.6  +  EbNautTx 3.3
 ============================
 
 EbNautBits\EbNautBits.exe   Windows app: encodes the message (identical to

@@ -3,7 +3,7 @@
 GPS-locked EbNaut BPSK transmitter for an optical (LED) beacon, plus a Windows control app. The receiver is the user's own OpticalBeaconRx (a C# port of ebnaut.c v1.1, decoder and interleaver included). It is already working: M0DTS decoded at about 13 dB Eb/N0 on 2026-11-26.
 
 ## Layout
-- `EbNautTx/EbNautTx.ino`: Arduino Nano/Uno (ATmega328P, 16 MHz) firmware, v3.2. Compile: `& "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile -b arduino:avr:nano EbNautTx`
+- `EbNautTx/EbNautTx.ino`: Arduino Nano/Uno (ATmega328P, 16 MHz) firmware, v3.3. Compile: `& "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile -b arduino:avr:nano EbNautTx`
 - `EbNautBits/src/`: Windows app (Win32 C, no frameworks)
   - `ebcore.c/h`: EbNaut encoder, a line-for-line port of the encode path of ebnaut.c v1.1 (Paul Nicholson, BSD licence; keep the notice). Character table, CRC table, polylist, K-1 flush, interleave().
   - `proto.c/h`: serial protocol helpers (framing, checksum, bit packing, CRC-16/CCITT-FALSE, key=value parsing).
@@ -39,7 +39,7 @@ GPS-locked EbNaut BPSK transmitter for an optical (LED) beacon, plus a Windows c
 5. Timer1 switches to external clock on T1, CTC with OCR1A = carrier - 1 (one compare per GPS second). TCNT1 phase is set once from the PPS timing.
 6. TIMER1_COMPB fires >= 2.5 ms (or one carrier cycle) before each second, works out the bit/enable for the coming second, busy-waits for TCNT1 to wrap (the carrier edge at the second), then writes D3 and D2 together.
 7. Carrier stops (no fix) for > 2.5 s -> abort TX, D3/D2 low, re-lock. RMC/count mismatch 5 times while idle -> re-lock.
-8. GPS passthrough (v3.2, `PASS`, EEPROM byte 3): no TX, Timer1 off, D2 low, D3 idle high, TP5 = 1 PPS, then raw GPS<->USB bytes both ways with no $ST/$LOG, so OpticalBeaconRx sees a plain GPS (it must keep working with a stand-alone GPS, so don't change the receiver for this). Exit on the line `$PEBN,EXIT` (EbNautBits sends it on every Connect; normal mode ignores it) or `EXIT`, then re-lock. The PPS comes from TIMEPULSE (D2 doesn't gate the LED, so the LED blinks briefly on each PPS).
+8. GPS passthrough (v3.2, `PASS`, EEPROM byte 3): no TX, Timer1 off, D2 low, D3 idle high, TP5 = 1 PPS, then raw GPS<->USB bytes both ways with no $ST/$LOG, so OpticalBeaconRx sees a plain GPS (it must keep working with a stand-alone GPS, so don't change the receiver for this). Exit on the line `$PEBN,EXIT` or `EXIT`, then re-lock. v3.3: the same line in normal mode cancels a pending passthrough (boards that reset when the port opens get it during start-up, before passthrough() runs). EbNautBits sends it on every Connect and keeps resending it (with VER) until the Arduino answers; NMEA arriving means it's in passthrough. The PPS comes from TIMEPULSE (D2 doesn't gate the LED, so the LED blinks briefly on each PPS).
 - Settings and packed bits are in EEPROM (bits from address 160, 6912 bits max). The ISR reads EEPROM directly and saves/restores EEAR/EEDR.
 - Serial protocol: `$<seq> CMD args*HH` -> `$<seq> OK|ERR ...*HH`. Commands: VER, GET, SET (carrier symbol every invert enable code crc), MSG?/MSG, BB/BW/BE (bit load with CRC check), STOP, SYNC. Unsolicited: `$ST ...` once a second (includes q= sats= hdop= lat= lon= alt=), `$LOG ...`.
 

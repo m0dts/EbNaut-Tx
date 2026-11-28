@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EbNaut Quick Start</title>
+<style>
+  :root {
+    --ink: #1d2433; --muted: #5b6475; --line: #d9dee8; --bg: #ffffff;
+    --panel: #f5f7fb; --accent: #1f6feb; --accent2: #0f9d7a; --warn: #b35900;
+    --code: #f0f2f7; --head: #12233f; --headtext: #c4d0e6;
+    --notebg: #fff6ec; --tipbg: #ecfaf5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #e3e8f2; --muted: #9aa4b6; --line: #2e3647; --bg: #111723;
+      --panel: #182033; --accent: #6ea8ff; --accent2: #3fd1a8; --warn: #f0a050;
+      --code: #1c2538; --head: #0b1526; --headtext: #9fb0cc;
+      --notebg: #2a2016; --tipbg: #11281f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #e3e8f2; --muted: #9aa4b6; --line: #2e3647; --bg: #111723;
+    --panel: #182033; --accent: #6ea8ff; --accent2: #3fd1a8; --warn: #f0a050;
+    --code: #1c2538; --head: #0b1526; --headtext: #9fb0cc;
+    --notebg: #2a2016; --tipbg: #11281f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  a { color: var(--accent); }
+  header { background: var(--head); color: #fff; padding: 32px 16px 26px; }
+  header .wrap, nav .wrap, main { max-width: 900px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 28px; font-weight: 600; }
+  header p { margin: 0; color: var(--headtext); }
+  nav { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 2; }
+  nav .wrap { padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  main { padding: 8px 16px 60px; }
+  h2 { font-size: 21px; margin: 40px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h2 .n { display: inline-block; min-width: 30px; height: 30px; line-height: 30px; text-align: center;
+          border-radius: 50%; background: var(--accent); color: #fff; font-size: 15px; margin-right: 10px; }
+  h3 { font-size: 16px; margin: 22px 0 6px; }
+  p, li { max-width: 78ch; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13.5px;
+         background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 13.5px; }
+  pre code { background: none; padding: 0; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { background: var(--panel); font-weight: 600; }
+  ol.steps { padding-left: 22px; }
+  ol.steps li { margin: 7px 0; }
+  .note { border-left: 4px solid var(--warn); background: var(--notebg); padding: 10px 14px;
+          border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .tip { border-left: 4px solid var(--accent2); background: var(--tipbg); padding: 10px 14px;
+         border-radius: 0 8px 8px 0; margin: 14px 0; }
+  figure { margin: 16px 0 22px; background: var(--panel); border: 1px solid var(--line);
+           border-radius: 10px; padding: 12px; }
+  figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 4px; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+  .chain div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+               padding: 8px 12px; font-size: 14px; }
+  .chain span { color: var(--muted); }
+  .check { color: var(--accent2); font-weight: 600; }
+  footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 40px; }
+  @media print { nav { display: none; } header { background: #fff; color: #000; } header p { color: #333; } }
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <h1>EbNaut optical beacon: quick start</h1>
+  <p>From parts on the bench to your first decode &nbsp;·&nbsp; EbNautTx 3.3 &nbsp;·&nbsp; EbNaut Bits 2.6 &nbsp;·&nbsp; OpticalBeaconRx 1.2.1</p>
+</div></header>
+
+<nav><div class="wrap">
+  <a href="#overview">Overview</a><a href="#parts">Parts</a><a href="#arduino">1 Arduino</a>
+  <a href="#bits">2 EbNaut Bits</a><a href="#rx">3 Receiver</a><a href="#decode">4 First decode</a>
+  <a href="#onebox">One box for both</a><a href="#trouble">If it doesn't work</a>
+</div></nav>
+
+<main>
+
+<h2 id="overview">How it fits together</h2>
+<div class="chain">
+  <div><b>EbNaut Bits</b><br>encodes the message</div><span>→ USB →</span>
+  <div><b>Arduino + GPS</b><br>GPS-locked BPSK</div><span>→ light →</span>
+  <div><b>Optical receiver</b><br>+ USB soundcard</div><span>→</span>
+  <div><b>OpticalBeaconRx</b><br>times, records, decodes</div>
+</div>
+<p>The GPS makes the carrier (for example 2010 Hz). The Arduino flips its phase on a carrier edge at each UTC second, following the encoded bits. The receiver uses its own GPS to time the audio against UTC, so it knows exactly when each symbol starts.</p>
+<p>Downloads: <a href="https://github.com/m0dts/EbNaut-Tx/releases">EbNaut-Tx release</a> (Arduino sketch, EbNaut Bits) and <a href="https://github.com/m0dts/OpticalBeaconRx/releases">OpticalBeaconRx release</a> (receiver). Neither program needs installing.</p>
+
+<h2 id="parts">What you need</h2>
+<div class="tablewrap"><table>
+  <tr><th></th><th>Transmitter</th><th>Receiver</th></tr>
+  <tr><td>Controller</td><td>Arduino Nano or Uno</td><td>Windows 10/11 PC (64-bit)</td></tr>
+  <tr><td>GPS</td><td>u-blox module with TIMEPULSE (e.g. GY-NEO6MV2)</td><td>GPS with 1 PPS + NMEA (e.g. u-blox NEO-6M) and a 3.3 V USB-serial adapter</td></tr>
+  <tr><td>Logic</td><td>74HCT86 XOR (or 74LVC1G86 at 3.3 V)</td><td>Stereo USB soundcard with line input, 48 kHz (e.g. Behringer UCA222)</td></tr>
+  <tr><td>Optics</td><td>LED and driver (BC817 in the schematic)</td><td>Optical receiver with audio output</td></tr>
+  <tr><td>Software</td><td>Arduino IDE, EbNaut Bits</td><td>OpticalBeaconRx</td></tr>
+</table></div>
+
+<!-- ================================================================== -->
+<h2 id="arduino"><span class="n">1</span>Build and program the transmitter</h2>
+
+<h3>Wiring</h3>
+<div class="tablewrap"><table>
+  <tr><th>From</th><th>To</th><th>Notes</th></tr>
+  <tr><td>GPS TX</td><td>Nano D8</td><td>GPS data into the Arduino, 9600 baud</td></tr>
+  <tr><td>GPS RX</td><td>Nano D9</td><td>Use a divider if the GPS input is 3.3 V only</td></tr>
+  <tr><td>GPS TIMEPULSE</td><td>Nano D5 <b>and</b> XOR input A</td><td>Must be D5: it's the only pin that can count edges in hardware</td></tr>
+  <tr><td>Nano D3</td><td>XOR input B</td><td>The modulation</td></tr>
+  <tr><td>Nano D2</td><td>(optional)</td><td>High while a message is being sent</td></tr>
+  <tr><td>XOR output</td><td>LED driver</td><td>LED stays off until the GPS has a fix</td></tr>
+</table></div>
+<figure>
+  <img src="Hardware/IRBeacon_Mod.png" alt="Transmitter schematic: Nano, GPS, 74HC86 XOR and BC817 LED driver">
+  <figcaption>The full circuit (Hardware/IRBeacon_Mod.png). Tie the unused XOR inputs to GND.</figcaption>
+</figure>
+<div class="note"><b>Cover the GPS board's own TIMEPULSE LED.</b> It flashes at the carrier frequency without modulation, and a nearby receiver will lock onto it instead of your beacon.</div>
+
+<h3>Upload the sketch</h3>
+<ol class="steps">
+  <li>Install the <a href="https://www.arduino.cc/en/software">Arduino IDE</a>. Cheap Nano clones use a CH340 USB chip: if no COM port appears when you plug it in, install the CH340 driver.</li>
+  <li>Open <code>EbNautTx/EbNautTx.ino</code>. Choose <b>Tools → Board → Arduino Nano</b> (or Uno) and the board's COM port.</li>
+  <li>Click <b>Upload</b>. If it fails with "not in sync", choose <b>Tools → Processor → ATmega328P (Old Bootloader)</b> and try again.</li>
+  <li>Optional check: open the Serial Monitor at <b>9600</b> baud with <b>Newline</b>. You should see <code>$LOG EbNautTx 3.3 started</code>, then <code>waiting for GPS fix and PPS on D5</code>. <b>Close the Serial Monitor</b> afterwards: only one program can use the COM port.</li>
+</ol>
+<div class="tip">Put the GPS antenna where it can see the sky. With a fix, the Arduino locks in about 10 seconds and logs <code>locked to GPS carrier</code>.</div>
+
+<!-- ================================================================== -->
+<h2 id="bits"><span class="n">2</span>Set the message with EbNaut Bits</h2>
+<figure>
+  <img src="docs/screenshot.png" alt="EbNaut Bits main window">
+  <figcaption>EbNaut Bits: message and settings at the top, the Arduino and GPS status below.</figcaption>
+</figure>
+<ol class="steps">
+  <li>Unzip the EbNaut-Tx release and run <code>EbNautBits\EbNautBits.exe</code>. If Windows SmartScreen warns you, click <b>More info → Run anyway</b>.</li>
+  <li>Choose the Arduino's <b>Port</b> and click <b>Connect</b>. The app reads the Arduino's stored settings, and the title bar shows the firmware version.</li>
+  <li>Wait for the GPS panel to show a fix and the Arduino log to show <code>locked to GPS carrier</code>.</li>
+  <li>Type the <b>Message</b>, for example your callsign and locator. Leave <b>Code 8K19A</b>, <b>CRC 16</b> and <b>Symbol period 2 s</b> unless you have a reason to change them.</li>
+  <li>Set <b>Carrier (Hz)</b>, for example 2010, and <b>Start every (min)</b>. The box turns red if the interval is shorter than the transmission, and suggests one that fits.</li>
+  <li>Tick <b>Transmit enabled</b> and click <b>Send to Arduino</b>. Settings and bits are stored in the Arduino, so they survive power cycles.</li>
+</ol>
+<p>Transmissions start at second 0 of every UTC minute that's a multiple of the interval (with 30 min: hh:00 and hh:30). The status line at the top of the Arduino box shows the next start time, then the symbol count while transmitting.</p>
+<div class="tip"><b>Write down for the receiver:</b> message length (characters), code, CRC, symbol period, carrier and start interval. The receiver must use exactly the same values.</div>
+
+<!-- ================================================================== -->
+<h2 id="rx"><span class="n">3</span>Set up the receiver</h2>
+<h3>Wiring</h3>
+<pre><code>Optical receiver audio  ->  soundcard LEFT input
+GPS PPS                 ->  10 kOhm  ->  soundcard RIGHT input
+                                     |
+                                   1 kOhm
+                                     |
+                                    GND
+GPS TX                  ->  USB-serial RX   (NMEA time and fix)
+GPS GND                 ->  USB-serial GND</code></pre>
+<p>The divider brings the 3.3 V PPS pulse down to a few hundred millivolts for the line input.</p>
+
+<h3>Start OpticalBeaconRx</h3>
+<figure>
+  <img src="https://raw.githubusercontent.com/m0dts/OpticalBeaconRx/main/docs/screenshot.png" alt="OpticalBeaconRx main window with PPS locked">
+  <figcaption>OpticalBeaconRx running: PPS LOCKED and UTC in the status line, spectrum and waterfall, EbNaut decoder on the left.</figcaption>
+</figure>
+<ol class="steps">
+  <li>Unzip the OpticalBeaconRx release and run <code>OpticalBeaconRx.exe</code>.</li>
+  <li>Choose the <b>Soundcard</b>, <b>Sample rate 48000</b>, the GPS <b>NMEA port</b> and <b>Baud 9600</b>.</li>
+  <li>Set <b>Carrier / LO (Hz)</b> to the transmitter's carrier.</li>
+  <li>Click <b>Start</b>. Within about 20 seconds the status line should show <span class="check">PPS LOCKED</span>, the UTC time and the GPS fix. If not, open the <b>PPS scope</b> tab: it should show one clear pulse per second.</li>
+  <li>On the <b>Recording</b> tab, tick <b>Baseband .ebb at carrier</b>. Messages can then be decoded again later, and analysed with <b>FFT from Recording</b>.</li>
+</ol>
+<p>Point the receiver at the LED: the carrier shows as a line at the carrier frequency in the spectrum.</p>
+
+<!-- ================================================================== -->
+<h2 id="decode"><span class="n">4</span>Your first decode</h2>
+<p>In the <b>Decoder</b> area of OpticalBeaconRx, tick <b>EbNaut</b> and enter the transmitter's values:</p>
+<div class="tablewrap"><table>
+  <tr><th>Receiver field</th><th>Set it to</th></tr>
+  <tr><td>Symbol period (s)</td><td>Symbol period in EbNaut Bits (e.g. 2)</td></tr>
+  <tr><td>Characters</td><td>Number of characters in the message (EbNaut Bits shows it)</td></tr>
+  <tr><td>Code / CRC bits</td><td>Same as the transmitter (e.g. 8K19A, 16)</td></tr>
+  <tr><td>Start (UTC)</td><td>The start time of a transmission, e.g. 14:30</td></tr>
+  <tr><td>Repeat (min)</td><td>The transmitter's start interval (e.g. 30), to decode every transmission</td></tr>
+</table></div>
+<p>Tick <b>Auto decode</b> to decode each message when it ends, or click <b>Decode</b> yourself (early decodes are padded and often fail). Results appear on the <b>Decodes</b> tab with Eb/N0; double-click a row to see its quality over time.</p>
+<div class="tip">A decode of <code>*****</code> with a high Eb/N0 means the receiver is seeing an <b>unmodulated</b> carrier, usually the GPS board's LED or electrical leakage. Cover the beacon LED: if the line is still there, it's leakage.</div>
+
+<!-- ================================================================== -->
+<h2 id="onebox">One box for both: GPS passthrough</h2>
+<p>The transmitter box can also be the receiver's GPS. In EbNaut Bits, click <b>GPS passthrough</b>: the Arduino stops transmitting, sets TIMEPULSE to 1 PPS and appears on its COM port exactly like a plain GPS. Choose that COM port in OpticalBeaconRx, and feed TIMEPULSE (or the LED output) to the soundcard's right input as the PPS.</p>
+<p>The mode survives power cycles. To transmit again, close the port in OpticalBeaconRx and click <b>Connect</b> in EbNaut Bits.</p>
+
+<!-- ================================================================== -->
+<h2 id="trouble">If it doesn't work</h2>
+<div class="tablewrap"><table>
+  <tr><th>Symptom</th><th>Try</th></tr>
+  <tr><td>EbNaut Bits can't open the port</td><td>Close the Arduino Serial Monitor or OpticalBeaconRx: only one program can use a COM port.</td></tr>
+  <tr><td>Stuck at <code>waiting for GPS fix and PPS on D5</code></td><td>No fix yet (antenna, sky view), or TIMEPULSE isn't wired to D5.</td></tr>
+  <tr><td>EbNaut Bits connects but never reads settings, while OpticalBeaconRx sees the GPS</td><td>The Arduino is in GPS passthrough. In the Serial Monitor (9600, Newline) type <code>EXIT</code>, then connect again. If the Nano resets on connect, a 10 µF capacitor from RESET to GND stops it.</td></tr>
+  <tr><td>No <span class="check">PPS LOCKED</span></td><td>Check the PPS scope tab, the divider, and that the soundcard input is stereo at 48000 Hz.</td></tr>
+  <tr><td>No decode</td><td>Check every decoder value and the start time match the transmitter. EbNaut <b>Advanced</b> can widen the frequency and time search.</td></tr>
+</table></div>
+<p>More detail: <a href="USAGE.html">USAGE.html</a> (transmitter) and the <a href="https://github.com/m0dts/OpticalBeaconRx#readme">OpticalBeaconRx README</a> (receiver).</p>
+
+<footer>EbNaut coding scheme and ebnaut.c: Paul Nicholson. Transmitter: <a href="https://github.com/m0dts/EbNaut-Tx">github.com/m0dts/EbNaut-Tx</a> · Receiver: <a href="https://github.com/m0dts/OpticalBeaconRx">github.com/m0dts/OpticalBeaconRx</a></footer>
+</main>
+</body>
+</html>
