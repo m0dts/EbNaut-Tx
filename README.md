@@ -2,8 +2,8 @@
 
 GPS-locked EbNaut BPSK transmitter for an optical (LED) beacon: an Arduino Nano/Uno with a u-blox GPS, plus a Windows app to encode the message and control the Arduino.
 
-- **EbNautTx 3.3** (`EbNautTx/EbNautTx.ino`): Arduino firmware. The GPS TIMEPULSE gives the carrier; the Arduino flips its phase through an XOR gate on carrier edges at each UTC second.
-- **EbNaut Bits 2.6** (`EbNautBits/`): Windows app (encoder identical to `ebnaut -e -t` from ebnaut.c v1.1). It sends the settings and message to the Arduino and shows the GPS status and the Arduino's log. Also `ebnaut-bits.exe`, a command-line encoder.
+- **EbNautTx 3.4** (`EbNautTx/EbNautTx.ino`): Arduino firmware. The GPS TIMEPULSE gives the carrier; the Arduino flips its phase through an XOR gate on carrier edges at each UTC second.
+- **EbNaut Bits 2.7** (`EbNautBits/`): Windows app (encoder identical to `ebnaut -e -t` from ebnaut.c v1.1). It sends the settings and message to the Arduino and shows the GPS status and the Arduino's log. Also `ebnaut-bits.exe`, a command-line encoder.
 - **Hardware** (`Hardware/`): KiCad schematic (Nano, GY-NEO6MV2, 74HC86, BC817 LED driver).
 
 ![EbNaut Bits](docs/screenshot.png)

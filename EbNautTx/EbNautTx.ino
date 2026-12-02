@@ -95,7 +95,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 
-#define FW_VERSION "3.3"
+#define FW_VERSION "3.4"
 
 // ------------------------------ Pins --------------------------------------
 
@@ -190,7 +190,7 @@ static void loadSettings( void)
 
 // ---------------------------- Output lines --------------------------------
 
-char out[208];                   // content between '$' and '*'
+char out[272];                   // content between '$' and '*'
 
 static void emit( void)
 {
@@ -238,6 +238,35 @@ static void ubxSend( uint8_t cls, uint8_t id, const uint8_t *p, uint16_t len)
    gpsWrite( ca); gpsWrite( cb);
 }
 
+// GPS identity from UBX MON-VER: software and hardware version, and the
+// "MOD=" (module) and "FWVER=" extensions where the GPS sends them (u-blox 8+).
+// Strings, spaces replaced by '_' so they fit key=value replies.
+char gpsSw[24], gpsHw[12], gpsMod[16], gpsFw[20];
+bool gpsInfo;                    // MON-VER received
+
+static void copyField( char *dst, uint8_t n, const char *src)
+{
+   uint8_t i = 0;
+   for( ; i < n - 1 && src[i]; i++) dst[i] = src[i] == ' ' ? '_' : src[i];
+   dst[i] = 0;
+}
+
+// One payload byte i of MON-VER: swVersion[30], hwVersion[10], extension[30]...
+static void monVerByte( uint16_t i, uint8_t c)
+{
+   static char f[31];
+   if( i == 0) gpsMod[0] = gpsFw[0] = 0;
+   uint16_t k = i < 30 ? i : i < 40 ? i - 30 : (i - 40) % 30;
+   f[k] = c;
+   bool end = i == 29 || i == 39 || (i >= 40 && k == 29);
+   if( !end) return;
+   f[k + 1] = 0;
+   if( i == 29) copyField( gpsSw, sizeof( gpsSw), f);
+   else if( i == 39) copyField( gpsHw, sizeof( gpsHw), f);
+   else if( !strncmp_P( f, PSTR( "MOD="), 4)) copyField( gpsMod, sizeof( gpsMod), f + 4);
+   else if( !strncmp_P( f, PSTR( "FWVER="), 6)) copyField( gpsFw, sizeof( gpsFw), f + 6);
+}
+
 // Feed one byte; returns true when a complete, valid UBX message is in rx.
 static bool ubxFeed( uint8_t c)
 {
@@ -253,6 +282,7 @@ static bool ubxFeed( uint8_t c)
       case 5: rx.len |= (uint16_t) c << 8; ca += c; cb += ca; idx = 0;
               st = rx.len > 1024 ? 0 : (rx.len ? 6 : 7); break;
       case 6: if( idx < sizeof( rx.buf)) rx.buf[idx] = c;
+              if( rx.cls == 0x0A && rx.id == 0x04) monVerByte( idx, c);
               idx++; ca += c; cb += ca;
               if( idx >= rx.len) st = 7;
               break;
@@ -315,6 +345,7 @@ static void onMessage( void)
       ackCls = rx.buf[0];
       ackId = rx.buf[1];
    }
+   else if( rx.cls == 0x0A && rx.id == 0x04 && rx.len >= 40) gpsInfo = true;   // MON-VER
 }
 
 static char    nmea[90];        // NMEA sentence being received
@@ -548,10 +579,11 @@ static void cmdGet( void)
    char hx[5];
    snprintf_P( hx, sizeof( hx), PSTR( "%04X"), bitsCrc);
    OK( "ver=" FW_VERSION " carrier=%lu symbol=%u every=%u invert=%u enable=%u "
-       "code=%s crc=%u nbits=%u bcrc=%s valid=%u cap=%u",
+       "code=%s crc=%u nbits=%u bcrc=%s valid=%u cap=%u gpsmod=%s gpsfw=%s gpssw=%s gpshw=%s",
        (unsigned long) carrierHz, symbolSec, everyMin, invertData ? 1 : 0,
        txEnable ? 1 : 0, codeName, crcLen, nBits, hx, msgValid ? 1 : 0,
-       BITS_CAP);
+       BITS_CAP, gpsMod[0] ? gpsMod : "-", gpsFw[0] ? gpsFw : "-",
+       gpsSw[0] ? gpsSw : "-", gpsHw[0] ? gpsHw : "-");
 }
 
 static void cmdSet( char *args)
@@ -784,6 +816,24 @@ static bool sendCfg( uint8_t id, const uint8_t *p, uint16_t len)
    return false;
 }
 
+// NMEA output on UART1 (CFG-MSG, rate per navigation solution).  RMC and
+// GGA always; GLL, GSA, GSV and VTG only when all = true (passthrough, so
+// receive software sees a normal GPS).
+static void setNmea( bool all)
+{
+   static const uint8_t ids[] PROGMEM = { 0x04, 0x00, 0x01, 0x02, 0x03, 0x05 };  // RMC GGA GLL GSA GSV VTG
+   uint8_t p[3], failed = 0;
+   for( uint8_t i = 0; i < sizeof( ids); i++)
+   {
+      p[0] = 0xF0; p[1] = pgm_read_byte( ids + i); p[2] = i < 2 || all ? 1 : 0;
+      if( !sendCfg( 0x01, p, 3)) failed++;
+   }
+   if( failed) LOG( "NMEA output: GPS did not confirm %u of 6 settings%s", failed,
+                    all ? "" : " (it may still send GSV etc.)");
+   else if( all) LOG( "NMEA output set to all sentences (RMC GGA GLL GSA GSV VTG), confirmed");
+   else LOG( "NMEA output set to RMC + GGA only, confirmed");
+}
+
 static void configureGps( void)
 {
    uint8_t p[20];
@@ -804,12 +854,25 @@ static void configureGps( void)
    put16( p, 1000); put16( p + 2, 1); put16( p + 4, 1);
    if( !sendCfg( 0x08, p, 6)) LOG( "no ACK for CFG-RATE");
 
-   // CFG-MSG: NMEA RMC on (UTC + fix status), NAV-TIMEUTC off (version 2
-   // turned it on; this keeps the GPS output plain NMEA)
-   p[0] = 0xF0; p[1] = 0x04; p[2] = 1;
-   if( !sendCfg( 0x01, p, 3)) LOG( "no ACK for CFG-MSG RMC");
+   // NMEA: only RMC (UTC + fix) and GGA (status for the PC).  At 9600 baud
+   // the full set (GSV for 12+ satellites, several GSA ...) can fill the link,
+   // and the GPS then drops sentences, RMC included.  NAV-TIMEUTC off
+   // (version 2 turned it on; this keeps the GPS output plain NMEA).
+   setNmea( false);
    p[0] = 0x01; p[1] = 0x21; p[2] = 0;
    if( !sendCfg( 0x01, p, 3)) LOG( "no ACK for CFG-MSG NAV-TIMEUTC");
+
+   // Which GPS is it?  (UBX MON-VER poll; the reply is read by service())
+   if( !gpsInfo)
+   {
+      ubxSend( 0x0A, 0x04, NULL, 0);
+      t = millis();
+      while( !gpsInfo && millis() - t < 1500) service();
+      if( gpsInfo)
+         LOG( "GPS module: mod=%s fw=%s sw=%s hw=%s", gpsMod[0] ? gpsMod : "-",
+              gpsFw[0] ? gpsFw : "-", gpsSw[0] ? gpsSw : "-", gpsHw[0] ? gpsHw : "-");
+      else LOG( "GPS module: no reply to MON-VER (not a u-blox?)");
+   }
 }
 
 // CFG-TP5, TIMEPULSE (tpIdx 0).
@@ -997,6 +1060,7 @@ static void passthrough( void)
    sei();
 
    if( !setTimepulse( false)) LOG( "no ACK for CFG-TP5 (1 PPS)");
+   setNmea( true);                   // full NMEA, like a stand-alone GPS
    LOG( "GPS passthrough on: send $PEBN,EXIT to leave");
    Serial.flush();
 

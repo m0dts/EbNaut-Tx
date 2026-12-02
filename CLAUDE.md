@@ -3,7 +3,7 @@
 GPS-locked EbNaut BPSK transmitter for an optical (LED) beacon, plus a Windows control app. The receiver is the user's own OpticalBeaconRx (a C# port of ebnaut.c v1.1, decoder and interleaver included). It is already working: M0DTS decoded at about 13 dB Eb/N0 on 2026-11-26.
 
 ## Layout
-- `EbNautTx/EbNautTx.ino`: Arduino Nano/Uno (ATmega328P, 16 MHz) firmware, v3.3. Compile: `& "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile -b arduino:avr:nano EbNautTx`
+- `EbNautTx/EbNautTx.ino`: Arduino Nano/Uno (ATmega328P, 16 MHz) firmware, v3.4. Compile: `& "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile -b arduino:avr:nano EbNautTx`
 - `EbNautBits/src/`: Windows app (Win32 C, no frameworks)
   - `ebcore.c/h`: EbNaut encoder, a line-for-line port of the encode path of ebnaut.c v1.1 (Paul Nicholson, BSD licence; keep the notice). Character table, CRC table, polylist, K-1 flush, interleave().
   - `proto.c/h`: serial protocol helpers (framing, checksum, bit packing, CRC-16/CCITT-FALSE, key=value parsing).
@@ -32,7 +32,7 @@ GPS-locked EbNaut BPSK transmitter for an optical (LED) beacon, plus a Windows c
 - USB serial 9600. It was 115200 before v2.2: SoftwareSerial holds interrupts off for about 1 ms per GPS byte, and at 9600 the UART buffer covers that.
 
 ## Firmware design (EbNautTx)
-1. UBX config: CFG-PRT (UBX+NMEA out, 9600), CFG-RATE 1 Hz, CFG-MSG RMC on, NAV-TIMEUTC off. GPS output stays plain NMEA; UTC and fix come from RMC, status from GGA.
+1. UBX config: CFG-PRT (UBX+NMEA out, 9600), CFG-RATE 1 Hz, NAV-TIMEUTC off, and (v3.4) NMEA cut to RMC + GGA only (GLL/GSA/GSV/VTG off; setNmea). UTC and fix come from RMC, status from GGA. Why: a multi-GNSS NEO-M8N with 12+ sats sends enough GSA/GSV to fill 9600 baud, RMC got dropped and the app showed "GPS LOST" with a good fix (G8AGN, 2026-11-29). Passthrough turns the full set back on. MON-VER is polled once: model/firmware go to the log ("GPS module: mod= fw= sw= hw=") and GET (gpsmod/gpsfw/gpssw/gpshw, '_' for space); EbNaut Bits shows them in the GPS group title.
 2. CFG-TP5 = 1 PPS, with ZERO output while unlocked (unlocked pulse length / duty 0, lockedOtherSet).
 3. Timer1 counts PPS edges on D5 (preloaded 0xFFFF; overflow ISR timestamps with micros(), ~1 ms). An RMC labels the second. Measures us per GPS second.
 4. CFG-TP5 = carrier (isFreq, 50% duty locked, 0 unlocked, alignToTow, rising edge at the UTC second).

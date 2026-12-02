@@ -1,4 +1,4 @@
-EbNaut Bits 2.6  +  EbNautTx 3.3
+EbNaut Bits 2.7  +  EbNautTx 3.4
 ============================
 
 EbNautBits\EbNautBits.exe   Windows app: encodes the message (identical to
@@ -38,7 +38,9 @@ Wiring (Uno / Nano)
 GPS behaviour
 -------------
   TIMEPULSE gives no output at all until the GPS has a fix (PPS and carrier).
-  The GPS keeps its normal NMEA output; the Arduino reads UTC and fix status
+  The Arduino turns the GPS's NMEA output down to RMC and GGA only (the full
+  set from a multi-GNSS module such as the NEO-M8N can overflow 9600 baud),
+  and shows the GPS model in the GPS panel. The Arduino reads UTC and fix status
   from RMC (NMEA is not passed on to the PC). If the fix is lost the
   carrier stops, any transmission is abandoned and the Arduino re-locks when
   the fix returns.

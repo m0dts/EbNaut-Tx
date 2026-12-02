@@ -74,7 +74,7 @@
 
 <header><div class="wrap">
   <h1>EbNaut optical beacon: quick start</h1>
-  <p>From parts on the bench to your first decode &nbsp;·&nbsp; EbNautTx 3.3 &nbsp;·&nbsp; EbNaut Bits 2.6 &nbsp;·&nbsp; OpticalBeaconRx 1.2.1</p>
+  <p>From parts on the bench to your first decode &nbsp;·&nbsp; EbNautTx 3.4 &nbsp;·&nbsp; EbNaut Bits 2.7 &nbsp;·&nbsp; OpticalBeaconRx 1.3</p>
 </div></header>
 
 <nav><div class="wrap">
@@ -129,7 +129,7 @@
   <li>Install the <a href="https://www.arduino.cc/en/software">Arduino IDE</a>. Cheap Nano clones use a CH340 USB chip: if no COM port appears when you plug it in, install the CH340 driver.</li>
   <li>Open <code>EbNautTx/EbNautTx.ino</code>. Choose <b>Tools → Board → Arduino Nano</b> (or Uno) and the board's COM port.</li>
   <li>Click <b>Upload</b>. If it fails with "not in sync", choose <b>Tools → Processor → ATmega328P (Old Bootloader)</b> and try again.</li>
-  <li>Optional check: open the Serial Monitor at <b>9600</b> baud with <b>Newline</b>. You should see <code>$LOG EbNautTx 3.3 started</code>, then <code>waiting for GPS fix and PPS on D5</code>. <b>Close the Serial Monitor</b> afterwards: only one program can use the COM port.</li>
+  <li>Optional check: open the Serial Monitor at <b>9600</b> baud with <b>Newline</b>. You should see <code>$LOG EbNautTx 3.4 started</code>, then <code>waiting for GPS fix and PPS on D5</code>. <b>Close the Serial Monitor</b> afterwards: only one program can use the COM port.</li>
 </ol>
 <div class="tip">Put the GPS antenna where it can see the sky. With a fix, the Arduino locks in about 10 seconds and logs <code>locked to GPS carrier</code>.</div>
 

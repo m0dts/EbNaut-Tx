@@ -35,6 +35,7 @@ enum {
 typedef struct {
    char carrier[16], symbol[16], every[16], invert[4], enable[4];
    char code[16], crc[8], nbits[16], bcrc[8], valid[4], cap[16], ver[16];
+   char gpsinfo[200];                   // "gpsmod=.. gpsfw=.. gpssw=.. gpshw=.." from GET
    char msg[160];
 } ArdSettings;
 
@@ -324,6 +325,8 @@ static int job_read( char *res, size_t rlen)
    pr_get( r, "valid", a->valid, sizeof( a->valid));
    pr_get( r, "cap", a->cap, sizeof( a->cap));
    pr_get( r, "ver", a->ver, sizeof( a->ver));
+   const char *g = strstr( r, "gpsmod=");
+   if( g) snprintf( a->gpsinfo, sizeof( a->gpsinfo), "%s", g);
    ok = transact( "MSG?", r, sizeof( r));
    if( ok == 1) snprintf( a->msg, sizeof( a->msg), "%s", r);
    PostMessageA( hMain, WM_APP_SETTINGS, 0, (LPARAM) a);
@@ -864,8 +867,35 @@ static void select_combo( HWND h, const char *s)
    if( i >= 0) SendMessageA( h, CB_SETCURSEL, i, 0);
 }
 
+#define GPS_GROUP "GPS (from the Arduino)"
+
+// GPS model in the GPS group's title, from "gpsmod=.. gpsfw=.. gpssw=.. gpshw=.."
+// (GET reply, or the Arduino's "GPS module:" log line).  '_' stands for space.
+static void show_gps_module( const char *kv)
+{
+   char mod[32] = "", fw[32] = "", sw[40] = "", hw[16] = "", t[200];
+   pr_get( kv, "mod", mod, sizeof( mod)) || pr_get( kv, "gpsmod", mod, sizeof( mod));
+   pr_get( kv, "fw", fw, sizeof( fw)) || pr_get( kv, "gpsfw", fw, sizeof( fw));
+   pr_get( kv, "sw", sw, sizeof( sw)) || pr_get( kv, "gpssw", sw, sizeof( sw));
+   pr_get( kv, "hw", hw, sizeof( hw)) || pr_get( kv, "gpshw", hw, sizeof( hw));
+   if( !strcmp( hw, "-")) return;                       // not known yet
+   for( char *s = mod; *s; s++) if( *s == '_') *s = ' ';
+   for( char *s = fw; *s; s++) if( *s == '_') *s = ' ';
+   for( char *s = sw; *s; s++) if( *s == '_') *s = ' ';
+   // u-blox hardware version -> generation
+   const char *gen = !strcmp( hw, "00040007") ? "u-blox 6" : !strcmp( hw, "00070000") ? "u-blox 7" :
+                     !strcmp( hw, "00080000") ? "u-blox M8" : !strcmp( hw, "000A0000") ? "u-blox 9" :
+                     !strcmp( hw, "00190000") ? "u-blox M10" : "u-blox";
+   int n = snprintf( t, sizeof( t), GPS_GROUP ":  %s", gen);
+   if( mod[0] && strcmp( mod, "-")) n += snprintf( t + n, sizeof( t) - n, " %s", mod);
+   snprintf( t + n, sizeof( t) - n, ",  firmware %s  (HW %s)",
+             fw[0] && strcmp( fw, "-") ? fw : sw, hw);
+   SetWindowTextA( hGrpGps, t);
+}
+
 static void apply_settings( ArdSettings *a)
 {
+   if( a->gpsinfo[0]) show_gps_module( a->gpsinfo);
    if( a->ver[0])
    {
       char t[160];
@@ -1175,6 +1205,7 @@ static void set_connected( int c)
    {
       SetWindowTextA( hArdStatus, "Not connected.");
       SetWindowTextA( hMain, WIN_TITLE);
+      SetWindowTextA( hGrpGps, GPS_GROUP);
       SetWindowTextA( hGps1, "Not connected.");
       SetWindowTextA( hGps2, "");
       ardCap = 0;
@@ -1298,7 +1329,7 @@ static LRESULT CALLBACK wndproc( HWND hw, UINT msg, WPARAM wp, LPARAM lp)
          SendMessageA( hArdStatus, WM_SETFONT, (WPARAM) fontBold, TRUE);
          hArdResult = mk( "STATIC", "", SS_LEFTNOWORDWRAP, 0, 0);
 
-         hGrpGps = mk( "BUTTON", "GPS (from the Arduino)", BS_GROUPBOX, 0, 0);
+         hGrpGps = mk( "BUTTON", GPS_GROUP, BS_GROUPBOX, 0, 0);
          hGps1 = mk( "STATIC", "Not connected.", SS_LEFTNOWORDWRAP, 0, 0);
          SendMessageA( hGps1, WM_SETFONT, (WPARAM) fontBold, TRUE);
          hGps2 = mk( "STATIC", "", SS_LEFTNOWORDWRAP, 0, 0);
@@ -1456,6 +1487,12 @@ static LRESULT CALLBACK wndproc( HWND hw, UINT msg, WPARAM wp, LPARAM lp)
          return 0;
 
       case WM_APP_LOG:
+         if( !strncmp( (char *) lp, "GPS module: ", 12))
+         {
+            if( strstr( (char *) lp, "no reply"))
+               SetWindowTextA( hGrpGps, GPS_GROUP ":  model unknown (no reply to MON-VER, not a u-blox?)");
+            else show_gps_module( (char *) lp + 12);
+         }
          console_note( (char *) lp);
          free( (void *) lp);
          return 0;
