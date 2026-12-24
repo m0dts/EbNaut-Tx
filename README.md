@@ -2,8 +2,8 @@
 
 GPS-locked EbNaut BPSK transmitter for an optical (LED) beacon: an Arduino Nano/Uno with a u-blox GPS, plus a Windows app to encode the message and control the Arduino.
 
-- **EbNautTx 3.4** (`EbNautTx/EbNautTx.ino`): Arduino firmware. The GPS TIMEPULSE gives the carrier; the Arduino flips its phase through an XOR gate on carrier edges at each UTC second.
-- **EbNaut Bits 2.7** (`EbNautBits/`): Windows app (encoder identical to `ebnaut -e -t` from ebnaut.c v1.1). It sends the settings and message to the Arduino and shows the GPS status and the Arduino's log. Also `ebnaut-bits.exe`, a command-line encoder.
+- **EbNautTx 3.5** (`EbNautTx/EbNautTx.ino`): Arduino firmware. The GPS TIMEPULSE gives the carrier; the Arduino flips its phase through an XOR gate on carrier edges at each UTC second.
+- **EbNaut Bits 2.8** (`EbNautBits/`): Windows app (encoder identical to `ebnaut -e -t` from ebnaut.c v1.1). It sends the settings and message to the Arduino and shows the GPS status and the Arduino's log. Also `ebnaut-bits.exe`, a command-line encoder.
 - **Hardware** (`Hardware/`): KiCad schematic (Nano, GY-NEO6MV2, 74HC86, BC817 LED driver).
 
 ![EbNaut Bits](docs/screenshot.png)
@@ -29,6 +29,9 @@ GPS TIMEPULSE  -> D5      (Timer1 counts it: the PPS while locking, then
 D3             -> XOR input B   MOD: 0 = carrier, 1 = inverted carrier;
                                 high when idle, so the LED is off with no carrier
 D2             -> transmit enable, high while a message is being sent
+D4             -> optional LED: GPS lock       (each LED: pin -> 1k -> LED -> GND)
+D6             -> optional LED: carrier on (off while a message is sent)
+D7             -> optional LED: modulation on (message being sent)
 ```
 
 TIMEPULSE is 3.3 V: use a 74HCT86 at 5 V, or a 3.3 V XOR (74LVC1G86). D3 and D2 change together on a carrier edge, within about 1 ms of the UTC second. Cover or remove the GPS board's own TIMEPULSE LED: it flashes at the carrier frequency, unmodulated, and will swamp a nearby receiver.
@@ -36,6 +39,8 @@ TIMEPULSE is 3.3 V: use a 74HCT86 at 5 V, or a 3.3 V XOR (74LVC1G86). D3 and D2 
 ![Schematic](Hardware/IRBeacon_Mod.png)
 
 ## GPS behaviour
+
+Supported: u-blox 6, 7 and M8 modules, and u-blox M10 such as the G10A-F30 (firmware 3.5). The Arduino looks for the GPS at 9600 baud, then at 38400 (the M10 default) and switches it to 9600. Nothing needs setting in u-center.
 
 TIMEPULSE gives no output at all until the GPS has a fix (PPS and carrier). The GPS keeps its normal NMEA output; the Arduino reads UTC and fix status from RMC. If the fix is lost the carrier stops, any transmission is abandoned and the Arduino re-locks when the fix returns. USB serial is 9600 baud.
 

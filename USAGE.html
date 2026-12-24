@@ -63,7 +63,7 @@
 
 <header><div class="wrap">
   <h1>EbNaut optical beacon: user guide</h1>
-  <p>EbNaut Bits 2.7 (Windows) &nbsp;·&nbsp; EbNautTx 3.4 (Arduino Nano / Uno) &nbsp;·&nbsp; u-blox GPS</p>
+  <p>EbNaut Bits 2.8 (Windows) &nbsp;·&nbsp; EbNautTx 3.5 (Arduino Nano / Uno) &nbsp;·&nbsp; u-blox GPS</p>
 </div></header>
 
 <nav><div class="wrap">
@@ -224,6 +224,9 @@
   <tr><td>GPS TIMEPULSE</td><td>D5 <b>and</b> XOR input A</td><td>D5 is required: it's the only pin that can count edges in hardware (T1)</td></tr>
   <tr><td>D3</td><td>XOR input B</td><td>Modulation: 0 = carrier as is, 1 = inverted carrier. High when not transmitting, so with no carrier the LED is off</td></tr>
   <tr><td>D2</td><td>Transmit enable output</td><td>High while a message is being sent</td></tr>
+  <tr><td>D4</td><td>LED: GPS lock (optional)</td><td>On with a GPS fix. In GPS passthrough it flashes with the 1 PPS. Fit each LED from the pin through 1k to GND</td></tr>
+  <tr><td>D6</td><td>LED: carrier on (optional)</td><td>On when locked and sending plain carrier. Goes off while a message is being sent</td></tr>
+  <tr><td>D7</td><td>LED: modulation on (optional)</td><td>On while a message is being sent</td></tr>
   <tr><td>XOR output</td><td>LED driver</td><td></td></tr>
 </table>
 
@@ -345,7 +348,7 @@
 <table>
   <tr><th>Setting</th><th>Value</th></tr>
   <tr><td>USB serial speed</td><td>9600 baud</td></tr>
-  <tr><td>GPS serial speed</td><td>9600 baud (u-blox default)</td></tr>
+  <tr><td>GPS serial speed</td><td>9600 baud. A u-blox M10 (e.g. G10A-F30) starts at 38400 and is switched to 9600 automatically.</td></tr>
   <tr><td>GPS output</td><td>NMEA, unchanged. The Arduino reads RMC for time and fix.</td></tr>
   <tr><td>Encoded bits capacity</td><td>6912 bits, e.g. 138 characters with 8K19A / CRC 16, or 65 with 16K25A</td></tr>
   <tr><td>Phase change timing</td><td>On a carrier rising edge, within about 1 ms of the UTC second</td></tr>

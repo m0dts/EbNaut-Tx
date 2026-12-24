@@ -884,10 +884,12 @@ static void show_gps_module( const char *kv)
    for( char *s = sw; *s; s++) if( *s == '_') *s = ' ';
    // u-blox hardware version -> generation
    const char *gen = !strcmp( hw, "00040007") ? "u-blox 6" : !strcmp( hw, "00070000") ? "u-blox 7" :
-                     !strcmp( hw, "00080000") ? "u-blox M8" : !strcmp( hw, "000A0000") ? "u-blox 9" :
-                     !strcmp( hw, "00190000") ? "u-blox M10" : "u-blox";
+                     !strcmp( hw, "00080000") ? "u-blox M8" : !strcmp( hw, "000A0000") ? "u-blox M10" :
+                     !strcmp( hw, "00190000") ? "u-blox 9" : "u-blox";
    int n = snprintf( t, sizeof( t), GPS_GROUP ":  %s", gen);
    if( mod[0] && strcmp( mod, "-")) n += snprintf( t + n, sizeof( t) - n, " %s", mod);
+   // The G10A-F30 sends no model name: assume it for any M10 that doesn't
+   else if( !strcmp( hw, "000A0000")) n += snprintf( t + n, sizeof( t) - n, " (G10A-F30)");
    snprintf( t + n, sizeof( t) - n, ",  firmware %s  (HW %s)",
              fw[0] && strcmp( fw, "-") ? fw : sw, hw);
    SetWindowTextA( hGrpGps, t);

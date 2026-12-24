@@ -1,4 +1,4 @@
-EbNaut Bits 2.7  +  EbNautTx 3.4
+EbNaut Bits 2.8  +  EbNautTx 3.5
 ============================
 
 EbNautBits\EbNautBits.exe   Windows app: encodes the message (identical to
@@ -29,6 +29,8 @@ Wiring (Uno / Nano)
                                   high when idle, so the LED is off with
                                   no carrier
   D2             -> transmit enable, high while a message is being sent
+  D4, D6, D7     -> optional status LEDs, each through 1k to GND:
+                    D4 GPS lock, D6 carrier on, D7 modulation on (D6 or D7, not both)
   TIMEPULSE is 3.3 V: use a 74HCT86 at 5 V, or a 3.3 V XOR (74LVC1G86).
   D3 and D2 change together on a carrier edge, within about 1 ms of the UTC
   second.
@@ -37,6 +39,8 @@ Wiring (Uno / Nano)
 
 GPS behaviour
 -------------
+  Works with u-blox 6, 7 and M8 modules, and u-blox M10 (e.g. G10A-F30).
+  The GPS is found at 9600 or 38400 baud and set to 9600 automatically.
   TIMEPULSE gives no output at all until the GPS has a fix (PPS and carrier).
   The Arduino turns the GPS's NMEA output down to RMC and GGA only (the full
   set from a multi-GNSS module such as the NEO-M8N can overflow 9600 baud),

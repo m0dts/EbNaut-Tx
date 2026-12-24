@@ -1,6 +1,6 @@
 /*
   EbNautTx.ino  v3 - GPS-locked EbNaut BPSK transmitter for Arduino Uno /
-                     Nano (ATmega328P, 16 MHz) and a u-blox GPS (NEO-6/7/M8).
+                     Nano (ATmega328P, 16 MHz) and a u-blox GPS (NEO-6/7/M8/M10).
 
   What it does
   ------------
@@ -37,6 +37,8 @@
                                            XOR output is high, LED off)
     D2             -> transmit enable, high while a message is being sent
     XOR output     -> your LED / optical driver
+    D4, D6, D7     -> optional status LEDs, each through 1k to GND:
+                      D4 GPS lock, D6 carrier on, D7 modulation on
 
   D3 and D2 change together, about 1 us after a carrier rising edge, at
   the UTC second to within about 1 ms (set from the PPS timing at lock).
@@ -95,12 +97,16 @@
 #include <stdlib.h>
 #include <ctype.h>
 
-#define FW_VERSION "3.4"
+#define FW_VERSION "3.5"
 
 // ------------------------------ Pins --------------------------------------
 
 const uint8_t PIN_GPS_RX = 8;   // Arduino receives GPS data here
 const uint8_t PIN_GPS_TX = 9;   // Arduino sends UBX commands here
+// Optional status LEDs (pin -> resistor -> LED -> GND, on = high)
+const uint8_t PIN_LED_GPS  = 4; // GPS has a fix (passthrough: follows the 1 PPS)
+const uint8_t PIN_LED_CARR = 6; // locked, plain carrier (off while a message is sent)
+const uint8_t PIN_LED_MOD  = 7; // a message is being sent (same as D2)
 // D3 (PD3) = MOD output, D2 (PD2) = transmit enable: written together in
 // the ISR as one port D write.  D5 (T1) is fixed by the Timer1 hardware.
 #define MOD_BIT  _BV( PD3)
@@ -109,7 +115,8 @@ const uint8_t PIN_GPS_TX = 9;   // Arduino sends UBX commands here
 #define IDLE_OUT MOD_BIT
 #define SET_IDLE() (PORTD = (PORTD & ~(MOD_BIT | EN_BIT)) | IDLE_OUT)
 #define EN_BIT   _BV( PD2)
-const uint32_t GPS_BAUD = 9600; // GPS UART speed (u-blox default)
+const uint32_t GPS_BAUD = 9600; // GPS UART speed used (u-blox 6/7/M8 default)
+const uint32_t GPS_BAUD_ALT = 38400;  // u-blox M10 default (G10A-F30): switched to GPS_BAUD
 
 // ------------------------------ EEPROM ------------------------------------
 
@@ -792,6 +799,9 @@ static void service( void)
 {
    gpsService();
    usbService();
+   digitalWrite( PIN_LED_GPS, gpsOk);
+   digitalWrite( PIN_LED_CARR, armed && gpsOk && !(PORTD & EN_BIT));   // one or the other
+   digitalWrite( PIN_LED_MOD, (PORTD & EN_BIT) != 0);
 }
 
 // ---------------------------- GPS configuration ---------------------------
@@ -816,6 +826,141 @@ static bool sendCfg( uint8_t id, const uint8_t *p, uint16_t len)
    return false;
 }
 
+// ---- u-blox 9 / M10 (e.g. G10A-F30): settings are key/value pairs sent with
+// UBX-CFG-VALSET; the older CFG-PRT / RATE / MSG / TP5 messages don't apply.
+// RAM layer only: nothing is stored in the GPS.
+
+static bool isGen9( void)        // from MON-VER: M10 = 000A0000, 9 = 00190000
+{
+   return !strcmp_P( gpsHw, PSTR( "000A0000")) || !strcmp_P( gpsHw, PSTR( "00190000"));
+}
+
+static uint8_t vs[96], vsLen;    // VALSET payload being built
+
+static void vsBegin( void)
+{
+   memset( vs, 0, 4);
+   vs[1] = 1;                    // layers: RAM
+   vsLen = 4;
+}
+
+// Add a key.  The value's size is coded in the key.  8-byte keys here are
+// doubles: val is the upper half (the lower half is 0).
+static void vsAdd( uint32_t key, uint32_t val)
+{
+   put32( vs + vsLen, key);
+   vsLen += 4;
+   switch( (uint8_t)(key >> 28))
+   {
+      case 5:  put32( vs + vsLen, 0); put32( vs + vsLen + 4, val); vsLen += 8; break;
+      case 4:  put32( vs + vsLen, val); vsLen += 4; break;
+      case 3:  put16( vs + vsLen, val); vsLen += 2; break;
+      default: vs[vsLen++] = val;
+   }
+}
+
+static bool vsSend( void) { return sendCfg( 0x8A, vs, vsLen); }
+
+// NMEA sentences on UART1.  all = true adds GSA (fix mode) but not GSV: with
+// four satellite systems GSV alone can fill 9600 baud.
+static void vsNmea( bool all)
+{
+   vsAdd( 0x209100ACUL, 1);              // RMC
+   vsAdd( 0x209100BBUL, 1);              // GGA
+   vsAdd( 0x209100C0UL, all ? 1 : 0);    // GSA
+   vsAdd( 0x209100CAUL, 0);              // GLL
+   vsAdd( 0x209100C5UL, 0);              // GSV
+   vsAdd( 0x209100B1UL, 0);              // VTG
+}
+
+static bool vsTimepulse( bool carrier)
+{
+   vsBegin();
+   vsAdd( 0x20050023UL, carrier ? 1 : 0);        // PULSE_DEF: frequency / period
+   vsAdd( 0x20050030UL, carrier ? 0 : 1);        // PULSE_LENGTH_DEF: ratio / length
+   if( carrier)
+   {
+      vsAdd( 0x40050024UL, carrierHz);           // FREQ_TP1
+      vsAdd( 0x40050025UL, carrierHz);           // FREQ_LOCK_TP1
+      vsAdd( 0x5005002AUL, 0);                   // DUTY_TP1: 0 %, off until locked
+      vsAdd( 0x5005002BUL, 0x40490000UL);        // DUTY_LOCK_TP1: 50.0 %
+   }
+   else
+   {
+      vsAdd( 0x40050002UL, 1000000UL);           // PERIOD_TP1, us
+      vsAdd( 0x40050003UL, 1000000UL);           // PERIOD_LOCK_TP1
+      vsAdd( 0x40050004UL, 0);                   // LEN_TP1: 0, off until locked
+      vsAdd( 0x40050005UL, 100000UL);            // LEN_LOCK_TP1, us
+   }
+   vsAdd( 0x10050008UL, 1);                      // SYNC_GNSS_TP1
+   vsAdd( 0x10050009UL, 1);                      // USE_LOCKED_TP1
+   vsAdd( 0x1005000AUL, 1);                      // ALIGN_TO_TOW_TP1
+   vsAdd( 0x1005000BUL, 1);                      // POL_TP1: rising edge at the second
+   vsAdd( 0x2005000CUL, 0);                      // TIMEGRID_TP1: UTC
+   vsAdd( 0x10050007UL, 1);                      // TP1_ENA
+   return vsSend();
+}
+
+// ---- Which GPS is it, and at what speed?
+
+static void gpsBegin( uint32_t baud)
+{
+   gps.end();
+   gps.begin( baud);
+   inNmea = false;
+}
+
+static bool pollVersion( void)                   // UBX MON-VER
+{
+   gpsInfo = false;
+   ubxSend( 0x0A, 0x04, NULL, 0);
+   uint32_t t = millis();
+   while( !gpsInfo && millis() - t < 1500) service();
+   return gpsInfo;
+}
+
+// CFG-PRT, UART1: 8N1, GPS_BAUD, UBX+NMEA in and out (u-blox 6/7/8).  The
+// port restarts, so no ACK wait.
+static void sendCfgPrt( void)
+{
+   uint8_t p[20];
+   memset( p, 0, 20);
+   p[0] = 1;
+   put32( p + 4, 0x000008D0);
+   put32( p + 8, GPS_BAUD);
+   put16( p + 12, 0x0003);
+   put16( p + 14, 0x0003);
+   ubxSend( 0x06, 0x00, p, 20);
+}
+
+// Find the GPS at GPS_BAUD, or tell one at GPS_BAUD_ALT to change to it.
+// SoftwareSerial sends reliably at 38400 but can't keep up receiving, so that
+// change is sent blind and then checked at GPS_BAUD.
+static bool findGps( void)
+{
+   for( uint8_t round = 0; round < 2; round++)
+   {
+      if( pollVersion() || pollVersion())
+      {
+         if( round) LOG( "GPS switched from %lu to %lu baud", GPS_BAUD_ALT, GPS_BAUD);
+         return true;
+      }
+      if( round) break;
+      gpsBegin( GPS_BAUD_ALT);
+      vsBegin();                                 // u-blox 9 / M10
+      vsAdd( 0x10730001UL, 1);                   // UART1INPROT-UBX
+      vsAdd( 0x10740001UL, 1);                   // UART1OUTPROT-UBX (ACKs)
+      vsAdd( 0x10740002UL, 1);                   // UART1OUTPROT-NMEA
+      vsNmea( false);                            // keep the link clear at 9600
+      vsAdd( 0x40520001UL, GPS_BAUD);            // UART1-BAUDRATE
+      ubxSend( 0x06, 0x8A, vs, vsLen);
+      sendCfgPrt();                              // or an older one set to 38400
+      delay( 100);
+      gpsBegin( GPS_BAUD);
+   }
+   return false;
+}
+
 // NMEA output on UART1 (CFG-MSG, rate per navigation solution).  RMC and
 // GGA always; GLL, GSA, GSV and VTG only when all = true (passthrough, so
 // receive software sees a normal GPS).
@@ -823,6 +968,15 @@ static void setNmea( bool all)
 {
    static const uint8_t ids[] PROGMEM = { 0x04, 0x00, 0x01, 0x02, 0x03, 0x05 };  // RMC GGA GLL GSA GSV VTG
    uint8_t p[3], failed = 0;
+   if( isGen9())
+   {
+      vsBegin();
+      vsNmea( all);
+      if( !vsSend()) LOG( "NMEA output: GPS did not confirm the setting");
+      else if( all) LOG( "NMEA output set to RMC + GGA + GSA, confirmed");
+      else LOG( "NMEA output set to RMC + GGA only, confirmed");
+      return;
+   }
    for( uint8_t i = 0; i < sizeof( ids); i++)
    {
       p[0] = 0xF0; p[1] = pgm_read_byte( ids + i); p[2] = i < 2 || all ? 1 : 0;
@@ -836,17 +990,28 @@ static void setNmea( bool all)
 
 static void configureGps( void)
 {
-   uint8_t p[20];
+   static bool told;                  // module logged once
+   uint8_t p[6];
 
-   // CFG-PRT, UART1: 8N1, GPS_BAUD, UBX+NMEA in and out (NMEA stays on;
-   // UBX out is needed for the ACKs to our commands)
-   memset( p, 0, 20);
-   p[0] = 1;
-   put32( p + 4, 0x000008D0);
-   put32( p + 8, GPS_BAUD);
-   put16( p + 12, 0x0003);
-   put16( p + 14, 0x0003);
-   ubxSend( 0x06, 0x00, p, 20);       // the port restarts, so no ACK wait
+   if( !findGps()) LOG( "GPS module: no reply to MON-VER (not a u-blox, or not wired to D8/D9?)");
+   else if( !told)
+   {
+      told = true;
+      LOG( "GPS module: mod=%s fw=%s sw=%s hw=%s", gpsMod[0] ? gpsMod : "-",
+           gpsFw[0] ? gpsFw : "-", gpsSw[0] ? gpsSw : "-", gpsHw[0] ? gpsHw : "-");
+   }
+
+   if( isGen9())
+   {
+      vsBegin();
+      vsAdd( 0x30210001UL, 1000);     // RATE-MEAS, ms
+      vsAdd( 0x30210002UL, 1);        // RATE-NAV
+      if( !vsSend()) LOG( "no ACK for CFG-VALSET (rate)");
+      setNmea( false);
+      return;
+   }
+
+   sendCfgPrt();                      // UBX out is needed for the ACKs
    uint32_t t = millis();
    while( millis() - t < 200) service();
 
@@ -862,17 +1027,6 @@ static void configureGps( void)
    p[0] = 0x01; p[1] = 0x21; p[2] = 0;
    if( !sendCfg( 0x01, p, 3)) LOG( "no ACK for CFG-MSG NAV-TIMEUTC");
 
-   // Which GPS is it?  (UBX MON-VER poll; the reply is read by service())
-   if( !gpsInfo)
-   {
-      ubxSend( 0x0A, 0x04, NULL, 0);
-      t = millis();
-      while( !gpsInfo && millis() - t < 1500) service();
-      if( gpsInfo)
-         LOG( "GPS module: mod=%s fw=%s sw=%s hw=%s", gpsMod[0] ? gpsMod : "-",
-              gpsFw[0] ? gpsFw : "-", gpsSw[0] ? gpsSw : "-", gpsHw[0] ? gpsHw : "-");
-      else LOG( "GPS module: no reply to MON-VER (not a u-blox?)");
-   }
 }
 
 // CFG-TP5, TIMEPULSE (tpIdx 0).
@@ -883,6 +1037,7 @@ static void configureGps( void)
 // pulse length / duty is 0 (lockedOtherSet selects the locked values).
 static bool setTimepulse( bool carrier)
 {
+   if( isGen9()) return vsTimepulse( carrier);
    uint8_t p[32];
    memset( p, 0, 32);
    if( carrier)
@@ -937,6 +1092,7 @@ static bool syncToGps( void)
    uint32_t refUs = 0, refUtc = 0, usps = 0;
    const uint32_t NOMINAL = 1000000UL;          // micros() per second
    bool labelled = false;
+   uint8_t waited = 0, lastCnt = 0;
    newUtc = false;
    uint32_t t0 = millis();
    while( millis() - t0 < 300000UL)
@@ -953,11 +1109,22 @@ static bool syncToGps( void)
       cnt = ppsCount;
       for( uint8_t i = 0; i < 8; i++) ring[i] = ppsTick[i];
       sei();
-      if( cnt < 6) continue;
 
       // The RMC for a second arrives after that second's PPS edge.
       uint32_t last = ring[(cnt - 1) & 7];
       int32_t age = (int32_t)(lastUtcTick - last);
+
+      // Still here after 10 fixes: say what D5 is seeing
+      if( ++waited % 10 == 0)
+      {
+         uint8_t n = cnt - lastCnt;
+         lastCnt = cnt;
+         if( !n) LOG( "GPS has a fix but no pulses on D5 in 10 s (pin is %s): check TIMEPULSE wire",
+                      digitalRead( 5) ? "high" : "low");
+         else LOG( "D5: %u pulses in 10 s, last interval %lu ms, RMC %ld ms after pulse", n,
+                   (unsigned long)((last - ring[(cnt - 2) & 7]) / 1000), (long)(age / 1000));
+      }
+      if( cnt < 6) continue;
       if( age <= 0 || age > (int32_t)(NOMINAL * 9 / 10)) continue;
 
       bool good = true;
@@ -1061,6 +1228,8 @@ static void passthrough( void)
 
    if( !setTimepulse( false)) LOG( "no ACK for CFG-TP5 (1 PPS)");
    setNmea( true);                   // full NMEA, like a stand-alone GPS
+   digitalWrite( PIN_LED_CARR, LOW);
+   digitalWrite( PIN_LED_MOD, LOW);
    LOG( "GPS passthrough on: send $PEBN,EXIT to leave");
    Serial.flush();
 
@@ -1069,6 +1238,7 @@ static void passthrough( void)
    for( ;;)
    {
       while( gps.available()) Serial.write( gps.read());
+      digitalWrite( PIN_LED_GPS, digitalRead( 5));   // blinks with the PPS (only with a fix)
       while( Serial.available())
       {
          uint8_t c = Serial.read();
@@ -1104,6 +1274,9 @@ void setup()
    pinMode( 3, OUTPUT);  digitalWrite( 3, HIGH);   // MOD idle: LED off
    pinMode( 2, OUTPUT);  digitalWrite( 2, LOW);    // transmit enable
    pinMode( 5, INPUT);                             // TIMEPULSE (T1)
+   pinMode( PIN_LED_GPS, OUTPUT);
+   pinMode( PIN_LED_CARR, OUTPUT);
+   pinMode( PIN_LED_MOD, OUTPUT);
 
    Serial.begin( 9600);
    loadSettings();
