@@ -9,7 +9,7 @@ GPS-locked EbNaut BPSK transmitter for an optical (LED) beacon, plus a Windows c
   - `proto.c/h`: serial protocol helpers (framing, checksum, bit packing, CRC-16/CCITT-FALSE, key=value parsing).
   - `gui.c`: app UI. Two tabs: "Encoder and Arduino" and "Link budget".
   - `cli.c`: `ebnaut-bits.exe`, command-line encoder (same output as `ebnaut -e -t`).
-- `Hardware/IRBeacon_Mod.kicad_sch`: schematic (Nano, GY-NEO6MV2, 74HC86, BC817 LED driver).
+- `Hardware/IRBeacon_Mod.kicad_sch`: schematic rev 3 (Nano, GY-NEO6MV2, 74HC86, BC817 LED driver, D1 Schottky, R4/R5 GPS RX divider, status LEDs R6-R8 / LED1-3). KiCad 6; the user's master, with the PCB, is outside this repo.
 - `USAGE.html`: user guide with SVG diagrams. Keep it in step with any behaviour change.
 
 ## Build
